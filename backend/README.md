@@ -24,6 +24,13 @@ pytest
 
 Les tests utilisent une base SQLite en mémoire : PostgreSQL n'est pas nécessaire pour les lancer.
 
+Pour les lancer sur PostgreSQL, donner l'adresse d'une base de test vide dans `TEST_DATABASE_URL`.
+Attention : les tests suppriment toutes les tables de cette base, n'utilisez jamais la base de développement.
+
+```bash
+TEST_DATABASE_URL=postgresql+psycopg://absences:absences@localhost:55432/absences_test pytest
+```
+
 ## Variables d'environnement
 
 | Variable | Rôle |

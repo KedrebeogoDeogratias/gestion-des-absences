@@ -1,8 +1,9 @@
 import os
 
-# The tests run on an in-memory SQLite database: no PostgreSQL needed.
+# By default the tests run on an in-memory SQLite database: no PostgreSQL needed.
+# Set TEST_DATABASE_URL to run them on an empty PostgreSQL database instead (its tables are dropped).
 # This must be set before the app is imported.
-os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite://")
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-only-for-pytest-0123456789"
 
 import pytest
