@@ -28,7 +28,7 @@ Pour les lancer sur PostgreSQL, donner l'adresse d'une base de test vide dans `T
 Attention : les tests suppriment toutes les tables de cette base, n'utilisez jamais la base de développement.
 
 ```bash
-TEST_DATABASE_URL=postgresql+psycopg://absences:absences@localhost:55432/absences_test pytest
+TEST_DATABASE_URL=postgresql+psycopg://absences:absences@localhost:15432/absences_test pytest
 ```
 
 ## Variables d'environnement
