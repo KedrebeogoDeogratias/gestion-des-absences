@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, contains_eager
 
+from app.core.access import get_course_or_404
 from app.core.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models import Course, CourseSession, Enrollment, Role, User
@@ -56,13 +57,6 @@ def read_course(db: Session, course_id: int) -> CourseRead:
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cours introuvable")
     return to_course_read(*row)
-
-
-def get_course_or_404(db: Session, course_id: int) -> Course:
-    course = db.get(Course, course_id)
-    if course is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cours introuvable")
-    return course
 
 
 def check_teacher(db: Session, teacher_id: int) -> None:
