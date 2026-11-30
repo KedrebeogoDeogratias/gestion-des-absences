@@ -3,13 +3,16 @@ import os
 # The tests run on an in-memory SQLite database: no PostgreSQL needed.
 # This must be set before the app is imported.
 os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["JWT_SECRET_KEY"] = "test-secret-key-only-for-pytest-0123456789"
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.security import create_access_token, hash_password
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
 from app.main import app
+from app.models import Role, User
 
 
 @pytest.fixture(autouse=True)
@@ -33,3 +36,22 @@ def db():
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def create_user(db):
+    """Factory: `create_user("prof@demo.fr", Role.enseignant)` saves a user and returns it."""
+
+    def _create_user(email: str, role: Role, password: str = "secret123", name: str | None = None) -> User:
+        user = User(name=name or email.split("@")[0], email=email, hashed_password=hash_password(password), role=role)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+    return _create_user
+
+
+def auth_headers(user: User) -> dict[str, str]:
+    """Headers of a request sent by `user`."""
+    return {"Authorization": f"Bearer {create_access_token(user.id)}"}

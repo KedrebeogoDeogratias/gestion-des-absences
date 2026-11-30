@@ -9,7 +9,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows : .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env             # puis adapter DATABASE_URL
+cp .env.example .env             # puis adapter DATABASE_URL et JWT_SECRET_KEY
 uvicorn app.main:app --reload
 ```
 
@@ -30,3 +30,20 @@ Les tests utilisent une base SQLite en mémoire : PostgreSQL n'est pas nécessai
 | --- | --- |
 | `DATABASE_URL` | Adresse PostgreSQL, format `postgresql+psycopg://user:mdp@hote:5432/base` |
 | `CORS_ORIGINS` | Origines du frontend autorisées, séparées par des virgules |
+| `JWT_SECRET_KEY` | Clé qui signe les tokens. Obligatoire : l'API ne démarre pas sans elle |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Durée de validité d'un token, 480 minutes par défaut |
+
+## Authentification
+
+`POST /login` renvoie un `access_token`. Les autres routes l'attendent dans l'en-tête `Authorization: Bearer <token>`.
+Dans la page `/docs`, le bouton « Authorize » permet de coller ce token une fois pour toutes les routes.
+
+Dans le code, une route se protège avec une dépendance :
+
+```python
+from app.core.deps import get_current_user, require_roles
+from app.models import Role
+
+@router.get("/users")
+def list_users(admin: User = Depends(require_roles(Role.admin))): ...
+```
