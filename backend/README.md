@@ -15,6 +15,20 @@ uvicorn app.main:app --reload
 
 Les tables sont créées au démarrage si elles n'existent pas. La documentation interactive est sur http://localhost:8000/docs.
 
+## Données de démo
+
+```bash
+cd backend
+python -m app.seed
+```
+
+Le script crée 1 admin, 2 enseignants, 6 étudiants, 3 cours, des séances passées avec leur appel et des séances à venir.
+Les comptes à utiliser sont `admin@demo.fr`, `prof@demo.fr` et `etudiant@demo.fr`, avec le mot de passe de `SEED_PASSWORD`.
+
+Le script ne crée que ce qui manque, on peut donc le relancer sans risque.
+Un compte dont l'email existe déjà est gardé tel quel, avec son mot de passe actuel.
+Un cours ne reçoit ses séances de démo que s'il n'a encore aucune séance.
+
 ## Tests
 
 ```bash
@@ -39,6 +53,7 @@ TEST_DATABASE_URL=postgresql+psycopg://absences:absences@localhost:15432/absence
 | `CORS_ORIGINS` | Origines du frontend autorisées, séparées par des virgules |
 | `JWT_SECRET_KEY` | Clé qui signe les tokens. Obligatoire : l'API ne démarre pas sans elle |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Durée de validité d'un token, 480 minutes par défaut |
+| `SEED_PASSWORD` | Mot de passe des comptes de démo, 6 caractères minimum. Seul `python -m app.seed` l'utilise |
 
 ## Authentification
 
