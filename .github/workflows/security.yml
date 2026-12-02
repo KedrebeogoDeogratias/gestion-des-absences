@@ -1,0 +1,136 @@
+# ============================================================
+# Security Scan - Gestion des absences
+# Analyse de sécurité du backend et de l'image Docker
+# ============================================================
+
+name: Security Scan
+
+# ------------------------------------------------------------
+# 1. Déclenchement du workflow
+# ------------------------------------------------------------
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+# ------------------------------------------------------------
+# 2. Permissions minimales
+# ------------------------------------------------------------
+
+permissions:
+  contents: read
+
+# ------------------------------------------------------------
+# 3. Définition des jobs
+# ------------------------------------------------------------
+
+jobs:
+
+  # ==========================================================
+  # JOB 1 : Analyse des dépendances Python
+  # ==========================================================
+
+  dependency-scan:
+
+    name: Python Dependency Scan
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    steps:
+
+      # Récupération du code source
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Configuration de Python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Installation de l'outil d'analyse
+      - name: Install pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+
+      # Recherche des vulnérabilités connues
+      # dans les dépendances directes et transitives
+      - name: Audit Python dependencies
+        run: |
+          pip-audit -r backend/requirements.txt
+
+      # Génération du résumé en cas de succès
+      - name: Generate dependency scan summary
+        if: success()
+        run: |
+          echo "## Python Dependency Scan - Success" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No known vulnerabilities detected." >> "$GITHUB_STEP_SUMMARY"
+
+  # ==========================================================
+  # JOB 2 : Analyse de sécurité de l'image Docker
+  # ==========================================================
+
+  docker-security-scan:
+
+    name: Docker Image Security Scan
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    steps:
+
+      # Récupération du code source
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Construction de l'image du backend
+      - name: Build backend Docker image
+        run: |
+          docker build \
+            -t absences-backend:security-test \
+            ./backend
+
+      # Analyse des vulnérabilités avec Trivy
+      # Vérification du système et des bibliothèques
+      # Le job échoue en cas de vulnérabilité HIGH ou CRITICAL
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'absences-backend:security-test'
+          format: 'table'
+          vuln-type: 'os,library'
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: false
+          exit-code: '1'
+
+      # Génération du rapport de sécurité
+      - name: Generate Docker security summary
+        if: success()
+        run: |
+          echo "## Docker Security Scan - Success" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No HIGH or CRITICAL vulnerabilities detected." >> "$GITHUB_STEP_SUMMARY"
+
+      # Nettoyage de l'image après l'analyse
+      - name: Clean Docker image
+        if: always()
+        run: |
+          docker image rm absences-backend:security-test || true
