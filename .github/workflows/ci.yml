@@ -37,6 +37,10 @@ on:
 permissions:
   contents: read
 
+# Utiliser le runtime Node.js 24 des actions JavaScript compatibles.
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 # ------------------------------------------------------------
 # 3. Gestion des exécutions concurrentes
 # ------------------------------------------------------------
@@ -79,7 +83,7 @@ jobs:
       # ======================================================
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
 

@@ -36,6 +36,10 @@ on:
 permissions:
   contents: read
 
+# Éviter les avertissements de dépréciation du runtime Node.js 20.
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 # Le groupe utilise workflow_ref afin qu'un appel réutilisable ne puisse
 # pas annuler le workflow qui l'a déclenché.
 concurrency:
@@ -64,13 +68,13 @@ jobs:
 
       # Récupération du code source
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       # Configuration de Python
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -109,7 +113,7 @@ jobs:
 
       # Récupération du code source
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -123,29 +127,108 @@ jobs:
             -t absences-backend:security-test \
             ./backend
 
-      # Analyse des vulnérabilités avec Trivy
-      # Vérification du système et des bibliothèques
-      # HIGH : vulnérabilités de gravité élevée
-      # CRITICAL : vulnérabilités critiques
-      # Le job échoue si une vulnérabilité est détectée
-      # parmi les niveaux de gravité sélectionnés
-      - name: Scan Docker image with Trivy
+      # Rapport complet : il est informatif et ne masque aucune sévérité.
+      # Le fichier JSON permet aussi de vérifier la présence d'un correctif
+      # via le champ FixedVersion, sans inventer de CVE localement.
+      - name: Generate complete Trivy report
+        id: full-scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'image'
           image-ref: 'absences-backend:security-test'
-          format: 'table'
+          format: 'json'
+          output: 'trivy-full.json'
           vuln-type: 'os,library'
-          severity: 'HIGH,CRITICAL'
+          severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+          ignore-unfixed: false
+          exit-code: '0'
+
+      # Contrôle bloquant des HIGH pour lesquelles Trivy connaît un correctif.
+      # ignore-unfixed=true exclut uniquement les HIGH sans FixedVersion.
+      - name: Block fixed HIGH vulnerabilities
+        id: high-fixed-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'absences-backend:security-test'
+          format: 'json'
+          output: 'trivy-high-fixed.json'
+          vuln-type: 'os,library'
+          severity: 'HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # Toute CRITICAL reste bloquante, même lorsqu'aucun correctif n'existe.
+      - name: Block all CRITICAL vulnerabilities
+        id: critical-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'absences-backend:security-test'
+          format: 'json'
+          output: 'trivy-critical.json'
+          vuln-type: 'os,library'
+          severity: 'CRITICAL'
           ignore-unfixed: false
           exit-code: '1'
+          skip-setup-trivy: true
 
-      # Génération du rapport de sécurité en cas de succès
-      - name: Generate Docker security summary
-        if: success()
+      # Une HIGH sans correctif ne peut être acceptée implicitement.
+      # L'équipe doit compléter le document avec la CVE, la justification,
+      # le responsable et une date de réévaluation avant de l'approuver.
+      - name: Check residual HIGH risk acceptance
+        id: residual-policy
+        if: always()
+        shell: bash
         run: |
-          echo "## Docker Security Scan - Success" >> "$GITHUB_STEP_SUMMARY"
-          echo "- No HIGH or CRITICAL vulnerabilities detected." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+
+          if [[ ! -s trivy-full.json ]]; then
+            echo "::error::Le rapport Trivy complet est absent ou vide."
+            exit 1
+          fi
+
+          high_unfixed_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" and ((.FixedVersion // "") == ""))] | length' trivy-full.json)
+          echo "HIGH sans correctif détectées : ${high_unfixed_count}"
+
+          if [[ "${high_unfixed_count}" -gt 0 ]]; then
+            if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
+              echo "::error::Des HIGH sans correctif existent et ne sont pas acceptées par l'équipe."
+              exit 1
+            fi
+            if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
+              echo "::error::L'acceptation des risques résiduels est incomplète."
+              exit 1
+            fi
+          fi
+
+      # Conserver les rapports même si un contrôle bloquant a échoué.
+      - name: Upload Trivy reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-security-reports-${{ github.run_id }}
+          path: |
+            trivy-full.json
+            trivy-high-fixed.json
+            trivy-critical.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      # Le résumé indique les résultats réels, y compris en cas d'échec.
+      - name: Generate Docker security summary
+        if: always()
+        shell: bash
+        run: |
+          echo "## Docker Security Scan - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapport complet : ${{ steps.full-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- HIGH corrigées bloquantes : ${{ steps.high-fixed-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CRITICAL bloquantes : ${{ steps.critical-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Acceptation des HIGH sans correctif : ${{ steps.residual-policy.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapports JSON : artefact trivy-security-reports-${{ github.run_id }}" >> "$GITHUB_STEP_SUMMARY"
 
       # Nettoyage de l'image après l'analyse
       # Cette étape s'exécute même en cas d'échec
