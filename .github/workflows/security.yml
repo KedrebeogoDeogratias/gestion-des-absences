@@ -10,17 +10,20 @@ name: Security Scan
 # ------------------------------------------------------------
 
 on:
+  # Exécution automatique après chaque push
   push:
     branches:
       - main
       - develop
       - 'feature/**'
 
+  # Exécution lors d'une Pull Request
   pull_request:
     branches:
       - main
       - develop
 
+  # Autoriser le lancement manuel
   workflow_dispatch:
 
 # ------------------------------------------------------------
@@ -102,15 +105,21 @@ jobs:
           persist-credentials: false
 
       # Construction de l'image du backend
+      # --pull : récupérer la dernière image de base disponible
+      # --no-cache : reconstruire toutes les couches de l'image
+      # Appliquer les correctifs disponibles dans le Dockerfile
       - name: Build backend Docker image
         run: |
-          docker build \
+          docker build --pull --no-cache \
             -t absences-backend:security-test \
             ./backend
 
       # Analyse des vulnérabilités avec Trivy
       # Vérification du système et des bibliothèques
-      # Le job échoue en cas de vulnérabilité HIGH ou CRITICAL
+      # HIGH : vulnérabilités de gravité élevée
+      # CRITICAL : vulnérabilités critiques
+      # Le job échoue si une vulnérabilité est détectée
+      # parmi les niveaux de gravité sélectionnés
       - name: Scan Docker image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -122,7 +131,7 @@ jobs:
           ignore-unfixed: false
           exit-code: '1'
 
-      # Génération du rapport de sécurité
+      # Génération du rapport de sécurité en cas de succès
       - name: Generate Docker security summary
         if: success()
         run: |
@@ -130,6 +139,7 @@ jobs:
           echo "- No HIGH or CRITICAL vulnerabilities detected." >> "$GITHUB_STEP_SUMMARY"
 
       # Nettoyage de l'image après l'analyse
+      # Cette étape s'exécute même en cas d'échec
       - name: Clean Docker image
         if: always()
         run: |
