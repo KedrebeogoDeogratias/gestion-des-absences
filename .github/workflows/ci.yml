@@ -1,0 +1,251 @@
+# ============================================================
+# Pipeline d'intégration continue - Gestion des absences
+# Projet DevOps - Backend FastAPI et PostgreSQL
+# ============================================================
+
+name: Backend CI
+
+# ------------------------------------------------------------
+# 1. Déclenchement du pipeline
+# ------------------------------------------------------------
+
+on:
+  # Exécution automatique après chaque push
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+
+  # Vérification du code avant intégration
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  # Autoriser également un lancement manuel
+  workflow_dispatch:
+
+# ------------------------------------------------------------
+# 2. Permissions de sécurité
+# ------------------------------------------------------------
+
+# Le pipeline a uniquement besoin de lire le dépôt
+permissions:
+  contents: read
+
+# ------------------------------------------------------------
+# 3. Gestion des exécutions concurrentes
+# ------------------------------------------------------------
+
+# Annuler une ancienne exécution si un nouveau commit
+# est envoyé sur la même branche
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# ------------------------------------------------------------
+# 4. Définition des jobs
+# ------------------------------------------------------------
+
+jobs:
+
+  backend-ci:
+
+    name: Build and test backend
+
+    # Machine virtuelle Linux fournie par GitHub
+    runs-on: ubuntu-latest
+
+    # Éviter qu'un pipeline bloqué tourne indéfiniment
+    timeout-minutes: 30
+
+    # Variables réservées à l'environnement de test
+    # Ne jamais utiliser les secrets de production ici
+    env:
+      POSTGRES_PASSWORD: ci_test_password
+      JWT_SECRET_KEY: ci-test-key-only-not-for-production-2026
+      SEED_PASSWORD: DemoTest2026
+
+    steps:
+
+      # ======================================================
+      # ÉTAPE 1 : Récupération du code source
+      # ======================================================
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # ======================================================
+      # ÉTAPE 2 : Vérification de l'environnement Docker
+      # ======================================================
+
+      - name: Check Docker environment
+        run: |
+          docker --version
+          docker compose version
+
+      # ======================================================
+      # ÉTAPE 3 : Validation de Docker Compose
+      # ======================================================
+
+      # Vérifier la syntaxe du fichier docker-compose.yml
+      # ainsi que les variables d'environnement nécessaires
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      # ======================================================
+      # ÉTAPE 4 : Construction de l'image Docker
+      # ======================================================
+
+      # Construire l'image contenant Python, les dépendances
+      # et le code source du backend FastAPI
+
+      - name: Build Docker images
+        run: docker compose build
+
+      # ======================================================
+      # ÉTAPE 5 : Démarrage des services
+      # ======================================================
+
+      # Démarrer PostgreSQL et le backend FastAPI
+
+      - name: Start containers
+        run: docker compose up -d --wait --wait-timeout 90
+
+      # Afficher l'état des conteneurs
+      - name: Check containers status
+        run: docker compose ps
+
+      # ======================================================
+      # ÉTAPE 6 : Vérification de la disponibilité de l'API
+      # ======================================================
+
+      # Attendre que le backend soit accessible
+      # et vérifier que la route /health répond correctement
+
+      - name: Check backend health
+        run: |
+          curl --fail \
+            --retry 20 \
+            --retry-all-errors \
+            --retry-delay 2 \
+            --max-time 10 \
+            http://localhost:8000/health
+
+      # Vérifier que la documentation OpenAPI est accessible
+
+      - name: Check API documentation
+        run: |
+          curl --fail --max-time 10 \
+            http://localhost:8000/openapi.json \
+            -o /dev/null
+
+      # ======================================================
+      # ÉTAPE 7 : Vérification de PostgreSQL
+      # ======================================================
+
+      # Vérifier que PostgreSQL accepte les connexions
+
+      - name: Check PostgreSQL connection
+        run: |
+          docker compose exec -T db \
+            pg_isready -U absences -d absences
+
+      # Vérifier que les cinq tables attendues existent
+
+      - name: Check database tables
+        run: |
+          docker compose exec -T db \
+            psql -U absences -d absences -c "\dt"
+
+          COUNT=$(docker compose exec -T db \
+            psql -U absences -d absences -tA -c \
+            "SELECT count(*) FROM information_schema.tables
+             WHERE table_schema = 'public'
+             AND table_name IN
+             ('users', 'courses', 'sessions',
+              'enrollments', 'attendances');")
+
+          test "$COUNT" -eq 5
+
+      # ======================================================
+      # ÉTAPE 8 : Tests automatisés avec SQLite
+      # ======================================================
+
+      # Exécuter tous les tests du backend
+      # dans une base SQLite temporaire en mémoire
+
+      - name: Run SQLite tests
+        run: |
+          docker compose exec -T backend pytest -v
+
+      # ======================================================
+      # ÉTAPE 9 : Création d'une base PostgreSQL de test
+      # ======================================================
+
+      # Utiliser une base indépendante de la base principale
+      # pour éviter toute suppression des données applicatives
+
+      - name: Create PostgreSQL test database
+        run: |
+          docker compose exec -T db \
+            createdb -U absences absences_test
+
+      # ======================================================
+      # ÉTAPE 10 : Tests automatisés avec PostgreSQL
+      # ======================================================
+
+      # Vérifier la compatibilité des fonctionnalités
+      # avec le véritable moteur de base de données
+
+      - name: Run PostgreSQL tests
+        run: |
+          docker compose exec -T \
+            -e TEST_DATABASE_URL="postgresql+psycopg://absences:${POSTGRES_PASSWORD}@db:5432/absences_test" \
+            backend pytest -v
+
+      # ======================================================
+      # ÉTAPE 11 : Résumé du pipeline
+      # ======================================================
+
+      # Ajouter un rapport dans GitHub Actions
+      # lorsque toutes les vérifications ont réussi
+
+      - name: Generate CI summary
+        if: success()
+        run: |
+          echo "## Backend CI - Success" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Docker build: OK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backend health: OK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- PostgreSQL connection: OK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Database tables: OK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SQLite tests: Passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- PostgreSQL tests: Passed" >> "$GITHUB_STEP_SUMMARY"
+
+      # ======================================================
+      # ÉTAPE 12 : Gestion des erreurs
+      # ======================================================
+
+      # Afficher les logs si une étape du pipeline échoue
+      # afin de faciliter le diagnostic
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color
+
+      # ======================================================
+      # ÉTAPE 13 : Nettoyage de l'environnement
+      # ======================================================
+
+      # Supprimer les conteneurs, le réseau et les volumes
+      # temporaires, même si les tests ont échoué
+
+      - name: Clean Docker environment
+        if: always()
+        run: docker compose down -v
