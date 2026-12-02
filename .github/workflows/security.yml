@@ -10,6 +10,9 @@ name: Security Scan
 # ------------------------------------------------------------
 
 on:
+  # Permet à cd.yml de réutiliser les contrôles de sécurité existants.
+  workflow_call:
+
   # Exécution automatique après chaque push
   push:
     branches:
@@ -32,6 +35,12 @@ on:
 
 permissions:
   contents: read
+
+# Le groupe utilise workflow_ref afin qu'un appel réutilisable ne puisse
+# pas annuler le workflow qui l'a déclenché.
+concurrency:
+  group: security-${{ github.workflow_ref }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # ------------------------------------------------------------
 # 3. Définition des jobs

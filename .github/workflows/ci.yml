@@ -10,6 +10,9 @@ name: Backend CI
 # ------------------------------------------------------------
 
 on:
+  # Permet à cd.yml de réutiliser ce pipeline sans dupliquer les contrôles.
+  workflow_call:
+
   # Exécution automatique après chaque push
   push:
     branches:
@@ -41,7 +44,9 @@ permissions:
 # Annuler une ancienne exécution si un nouveau commit
 # est envoyé sur la même branche
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # github.workflow peut désigner le workflow appelant lorsqu'il est réutilisé.
+  # workflow_ref évite donc qu'un workflow appelé annule son appelant.
+  group: ci-${{ github.workflow_ref }}-${{ github.ref }}
   cancel-in-progress: true
 
 # ------------------------------------------------------------
