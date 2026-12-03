@@ -1,0 +1,231 @@
+# ============================================================
+# Continuous Delivery - Gestion des absences
+# Publication contrôlée de l'image backend sur GHCR
+# ============================================================
+
+name: Backend CD
+
+# La publication est volontairement limitée aux branches d'intégration
+# et stable. Les Pull Requests et les branches feature restent couvertes
+# par CI et Security sans publier d'image.
+on:
+  push:
+    branches:
+      - develop
+      - main
+
+# Autorisations minimales au niveau du workflow.
+# Les jobs CI et Security abaissent encore packages à none.
+permissions:
+  contents: read
+  packages: none
+
+# Utiliser le runtime Node.js 24 des actions JavaScript compatibles.
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  IMAGE_NAME: ghcr.io/kedrebeogodeogratias/gestion-des-absences-backend
+
+# Ne pas interrompre une publication déjà engagée sur une branche.
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+
+  # Réutilisation du pipeline de tests existant.
+  ci:
+    name: Réutiliser la CI backend
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      packages: none
+
+  # Réutilisation des contrôles de dépendances et d'image existants.
+  security:
+    name: Réutiliser le scan de sécurité
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      packages: none
+
+  publish:
+    name: Construire, scanner et publier l'image
+    needs:
+      - ci
+      - security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # Récupérer exactement le commit validé par les jobs précédents.
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Produire les tags et les labels OCI de manière reproductible.
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ github.sha }}
+            type=raw,value=${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.title=Gestion des absences backend
+            org.opencontainers.image.description=API FastAPI de gestion des absences
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      # Construire l'image finale avec une base actualisée et sans cache.
+      # L'option load rend cette même image disponible pour Trivy localement.
+      - name: Build exact release image
+        id: build-image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          pull: true
+          no-cache: true
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      # Rapport complet de l'image exacte qui sera publiée.
+      - name: Generate complete Trivy report for release image
+        id: full-scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          format: json
+          output: trivy-cd-full.json
+          vuln-type: os,library
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+
+      # Bloquer uniquement les HIGH disposant d'un correctif connu.
+      - name: Block fixed HIGH vulnerabilities in release image
+        id: high-fixed-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          format: json
+          output: trivy-cd-high-fixed.json
+          vuln-type: os,library
+          severity: HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # Toute CRITICAL bloque la livraison, corrigée ou non.
+      - name: Block all CRITICAL vulnerabilities in release image
+        id: critical-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          format: json
+          output: trivy-cd-critical.json
+          vuln-type: os,library
+          severity: CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # Politique différenciée : develop peut publier avec des HIGH sans
+      # correctif signalées ; main exige une acceptation documentée.
+      - name: Evaluate residual HIGH risk policy
+        id: residual-policy
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! -s trivy-cd-full.json ]]; then
+            echo "::error::Le rapport Trivy complet du CD est absent ou vide."
+            exit 1
+          fi
+
+          high_unfixed_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" and ((.FixedVersion // "") == ""))] | length' trivy-cd-full.json)
+          echo "HIGH sans correctif détectées : ${high_unfixed_count}"
+
+          if [[ "${high_unfixed_count}" -gt 0 ]]; then
+            target_branch="${GITHUB_BASE_REF:-${GITHUB_REF_NAME}}"
+
+            if [[ "${target_branch}" == "main" ]]; then
+              if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
+                echo "::error::Publication bloquée sur main : les HIGH sans correctif ne sont pas acceptées."
+                exit 1
+              fi
+              if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
+                echo "::error::L'acceptation des risques résiduels pour main est incomplète."
+                exit 1
+              fi
+            else
+              echo "::warning::${high_unfixed_count} HIGH sans correctif restent visibles dans les rapports ; elles sont tolérées sur ${target_branch}."
+            fi
+          fi
+
+      # Conserver tous les rapports du CD, y compris si un scan bloque la job.
+      - name: Upload CD Trivy reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-cd-reports-${{ github.run_id }}
+          path: |
+            trivy-cd-full.json
+            trivy-cd-high-fixed.json
+            trivy-cd-critical.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      # Authentification GHCR uniquement après réussite des tests et du scan.
+      - name: Log in to GitHub Container Registry
+        id: ghcr-login
+        if: ${{ needs.ci.result == 'success' && needs.security.result == 'success' && steps.build-image.outcome == 'success' && steps.full-scan.outcome == 'success' && steps.high-fixed-scan.outcome == 'success' && steps.critical-scan.outcome == 'success' && steps.residual-policy.outcome == 'success' }}
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Publier directement les tags de l'image déjà construite et scannée.
+      # Aucun rebuild n'est effectué entre le scan et la publication.
+      - name: Push release image to GHCR
+        id: push-image
+        if: ${{ needs.ci.result == 'success' && needs.security.result == 'success' && steps.build-image.outcome == 'success' && steps.full-scan.outcome == 'success' && steps.high-fixed-scan.outcome == 'success' && steps.critical-scan.outcome == 'success' && steps.residual-policy.outcome == 'success' && steps.ghcr-login.outcome == 'success' }}
+        run: |
+          docker push "${IMAGE_NAME}:${GITHUB_SHA}"
+          docker push "${IMAGE_NAME}:${GITHUB_REF_NAME}"
+
+      - name: Generate CD summary
+        if: always()
+        run: |
+          echo "## Backend CD - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: \`${GITHUB_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch tag: \`${GITHUB_REF_NAME}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CI prerequisite: ${{ needs.ci.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Security prerequisite: ${{ needs.security.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build image exacte: ${{ steps.build-image.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapport Trivy complet: ${{ steps.full-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- HIGH corrigées bloquantes: ${{ steps.high-fixed-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CRITICAL bloquantes: ${{ steps.critical-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Acceptation HIGH sans correctif: ${{ steps.residual-policy.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Authentification GHCR: ${{ steps.ghcr-login.outcome || 'non exécutée' }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Publication GHCR: ${{ steps.push-image.outcome || 'non exécutée' }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Nettoyer les tags locaux même si une étape précédente échoue.
+      - name: Clean local Docker images
+        if: always()
+        run: |
+          docker image rm \
+            "${IMAGE_NAME}:${GITHUB_SHA}" \
+            "${IMAGE_NAME}:${GITHUB_REF_NAME}" || true

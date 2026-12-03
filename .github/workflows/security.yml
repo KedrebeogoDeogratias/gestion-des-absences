@@ -1,0 +1,245 @@
+# ============================================================
+# Security Scan - Gestion des absences
+# Analyse de sécurité du backend et de l'image Docker
+# ============================================================
+
+name: Security Scan
+
+# ------------------------------------------------------------
+# 1. Déclenchement du workflow
+# ------------------------------------------------------------
+
+on:
+  # Permet à cd.yml de réutiliser les contrôles de sécurité existants.
+  workflow_call:
+
+  # Exécution automatique après chaque push
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+
+  # Exécution lors d'une Pull Request
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  # Autoriser le lancement manuel
+  workflow_dispatch:
+
+# ------------------------------------------------------------
+# 2. Permissions minimales
+# ------------------------------------------------------------
+
+permissions:
+  contents: read
+
+# Éviter les avertissements de dépréciation du runtime Node.js 20.
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+# Le groupe utilise workflow_ref afin qu'un appel réutilisable ne puisse
+# pas annuler le workflow qui l'a déclenché.
+concurrency:
+  group: security-${{ github.workflow_ref }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# ------------------------------------------------------------
+# 3. Définition des jobs
+# ------------------------------------------------------------
+
+jobs:
+
+  # ==========================================================
+  # JOB 1 : Analyse des dépendances Python
+  # ==========================================================
+
+  dependency-scan:
+
+    name: Python Dependency Scan
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    steps:
+
+      # Récupération du code source
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Configuration de Python
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # Installation de l'outil d'analyse
+      - name: Install pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+
+      # Recherche des vulnérabilités connues
+      # dans les dépendances directes et transitives
+      - name: Audit Python dependencies
+        run: |
+          pip-audit -r backend/requirements.txt
+
+      # Génération du résumé en cas de succès
+      - name: Generate dependency scan summary
+        if: success()
+        run: |
+          echo "## Python Dependency Scan - Success" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No known vulnerabilities detected." >> "$GITHUB_STEP_SUMMARY"
+
+  # ==========================================================
+  # JOB 2 : Analyse de sécurité de l'image Docker
+  # ==========================================================
+
+  docker-security-scan:
+
+    name: Docker Image Security Scan
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    steps:
+
+      # Récupération du code source
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Construction de l'image du backend
+      # --pull : récupérer la dernière image de base disponible
+      # --no-cache : reconstruire toutes les couches de l'image
+      # Appliquer les correctifs disponibles dans le Dockerfile
+      - name: Build backend Docker image
+        run: |
+          docker build --pull --no-cache \
+            -t absences-backend:security-test \
+            ./backend
+
+      # Rapport complet : il est informatif et ne masque aucune sévérité.
+      # Le fichier JSON permet aussi de vérifier la présence d'un correctif
+      # via le champ FixedVersion, sans inventer de CVE localement.
+      - name: Generate complete Trivy report
+        id: full-scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'absences-backend:security-test'
+          format: 'json'
+          output: 'trivy-full.json'
+          vuln-type: 'os,library'
+          severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+          ignore-unfixed: false
+          exit-code: '0'
+
+      # Contrôle bloquant des HIGH pour lesquelles Trivy connaît un correctif.
+      # ignore-unfixed=true exclut uniquement les HIGH sans FixedVersion.
+      - name: Block fixed HIGH vulnerabilities
+        id: high-fixed-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'absences-backend:security-test'
+          format: 'json'
+          output: 'trivy-high-fixed.json'
+          vuln-type: 'os,library'
+          severity: 'HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # Toute CRITICAL reste bloquante, même lorsqu'aucun correctif n'existe.
+      - name: Block all CRITICAL vulnerabilities
+        id: critical-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'absences-backend:security-test'
+          format: 'json'
+          output: 'trivy-critical.json'
+          vuln-type: 'os,library'
+          severity: 'CRITICAL'
+          ignore-unfixed: false
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # Politique différenciée par branche :
+      # - feature et develop : avertissement uniquement ;
+      # - main : blocage si les HIGH sans correctif ne sont pas acceptées.
+      # Les rapports complets restent disponibles dans tous les cas.
+      - name: Evaluate residual HIGH risk policy
+        id: residual-policy
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! -s trivy-full.json ]]; then
+            echo "::error::Le rapport Trivy complet est absent ou vide."
+            exit 1
+          fi
+
+          high_unfixed_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" and ((.FixedVersion // "") == ""))] | length' trivy-full.json)
+          echo "HIGH sans correctif détectées : ${high_unfixed_count}"
+
+          if [[ "${high_unfixed_count}" -gt 0 ]]; then
+            target_branch="${GITHUB_BASE_REF:-${GITHUB_REF_NAME}}"
+
+            if [[ "${target_branch}" == "main" ]]; then
+              if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
+                echo "::error::Des HIGH sans correctif existent et ne sont pas acceptées pour main."
+                exit 1
+              fi
+              if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
+                echo "::error::L'acceptation des risques résiduels pour main est incomplète."
+                exit 1
+              fi
+            else
+              echo "::warning::${high_unfixed_count} HIGH sans correctif restent visibles dans les rapports ; elles sont tolérées sur ${target_branch}."
+            fi
+          fi
+
+      # Conserver les rapports même si un contrôle bloquant a échoué.
+      - name: Upload Trivy reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-security-reports-${{ github.run_id }}
+          path: |
+            trivy-full.json
+            trivy-high-fixed.json
+            trivy-critical.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      # Le résumé indique les résultats réels, y compris en cas d'échec.
+      - name: Generate Docker security summary
+        if: always()
+        shell: bash
+        run: |
+          echo "## Docker Security Scan - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapport complet : ${{ steps.full-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- HIGH corrigées bloquantes : ${{ steps.high-fixed-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CRITICAL bloquantes : ${{ steps.critical-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Acceptation des HIGH sans correctif : ${{ steps.residual-policy.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapports JSON : artefact trivy-security-reports-${{ github.run_id }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Nettoyage de l'image après l'analyse
+      # Cette étape s'exécute même en cas d'échec
+      - name: Clean Docker image
+        if: always()
+        run: |
+          docker image rm absences-backend:security-test || true
