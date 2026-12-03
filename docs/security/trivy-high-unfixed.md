@@ -1,7 +1,7 @@
 # Vulnérabilités HIGH sans correctif connu
 
 Ce document est le registre des risques résiduels identifiés par les rapports
-JSON complets de Trivy.
+JSON complets de Trivy pour le backend et le frontend.
 
 ## Politique par branche
 
@@ -29,11 +29,13 @@ masquer une vulnérabilité.
 
 ## Registre des risques
 
-Compléter ce tableau uniquement à partir de l'artefact `trivy-full.json` :
+Compléter ce tableau uniquement à partir des artefacts Trivy concernés :
+`trivy-full.json`, `trivy-frontend-full.json`, `trivy-cd-full.json` ou
+`trivy-cd-frontend-full.json`.
 
-| CVE | Paquet / composant | Version installée | Correctif | Justification | Responsable | Réévaluation |
-|---|---|---|---|---|---|---|
-| À compléter après exécution Trivy | À compléter | À compléter | Aucun connu | À compléter | À compléter | YYYY-MM-DD |
+| Source | CVE | Paquet / composant | Version installée | Correctif | Justification | Responsable | Réévaluation |
+|---|---|---|---|---|---|---|---|
+| À compléter après exécution Trivy | À compléter | À compléter | À compléter | Aucun connu | À compléter | À compléter | YYYY-MM-DD |
 
 Pour passer à `ACCEPTED`, l'équipe doit renseigner chaque ligne, désigner un
 responsable, fournir une justification précise, fixer une date de revue et

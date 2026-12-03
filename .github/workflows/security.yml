@@ -243,3 +243,201 @@ jobs:
         if: always()
         run: |
           docker image rm absences-backend:security-test || true
+
+  # ============================================================
+  # JOB 3 : Audit des dépendances npm du frontend
+  # ============================================================
+
+  frontend-dependency-scan:
+
+    name: Frontend npm Dependency Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # Le rapport complet est conservé. Les vulnérabilités LOW/MEDIUM
+      # n'échouent pas ce job, mais une erreur réelle de npm audit échoue.
+      - name: Audit npm dependencies
+        id: npm-audit
+        working-directory: frontend
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > ../frontend-npm-audit.json
+          audit_exit=$?
+          set -e
+
+          if ! jq empty ../frontend-npm-audit.json >/dev/null 2>&1; then
+            echo "::error::npm audit n'a pas produit un rapport JSON valide."
+            exit 1
+          fi
+
+          blocking_count=$(jq '(.metadata.vulnerabilities.high // 0) + (.metadata.vulnerabilities.critical // 0)' ../frontend-npm-audit.json)
+          echo "Vulnérabilités npm HIGH/CRITICAL : ${blocking_count}"
+
+          if [[ "${blocking_count}" -gt 0 ]]; then
+            echo "::error::Des vulnérabilités npm HIGH ou CRITICAL ont été détectées."
+            exit 1
+          fi
+
+          # npm audit peut retourner 1 pour LOW/MEDIUM ; elles restent
+          # visibles dans le rapport mais ne sont pas bloquantes ici.
+          if [[ "${audit_exit}" -gt 1 ]]; then
+            echo "::error::Erreur d'exécution de npm audit (code ${audit_exit})."
+            exit "${audit_exit}"
+          fi
+
+      - name: Upload frontend npm audit report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-npm-audit-${{ github.run_id }}
+          path: frontend-npm-audit.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Generate frontend dependency summary
+        if: always()
+        run: |
+          echo "## Frontend npm Dependency Scan - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- npm audit: ${{ steps.npm-audit.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapport JSON : artefact frontend-npm-audit-${{ github.run_id }}" >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================================================
+  # JOB 4 : Analyse Trivy de l'image frontend
+  # ============================================================
+
+  frontend-docker-security-scan:
+
+    name: Frontend Docker Image Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build frontend Docker image
+        run: |
+          docker build --pull --no-cache \
+            -t absences-frontend:security-test \
+            ./frontend
+
+      - name: Generate complete frontend Trivy report
+        id: frontend-full-scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: absences-frontend:security-test
+          format: json
+          output: trivy-frontend-full.json
+          vuln-type: os,library
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+
+      - name: Block fixed frontend HIGH vulnerabilities
+        id: frontend-high-fixed-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: absences-frontend:security-test
+          format: json
+          output: trivy-frontend-high-fixed.json
+          vuln-type: os,library
+          severity: HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      - name: Block all frontend CRITICAL vulnerabilities
+        id: frontend-critical-scan
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: absences-frontend:security-test
+          format: json
+          output: trivy-frontend-critical.json
+          vuln-type: os,library
+          severity: CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      - name: Evaluate frontend residual HIGH risk policy
+        id: frontend-residual-policy
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! -s trivy-frontend-full.json ]]; then
+            echo "::error::Le rapport Trivy frontend est absent ou vide."
+            exit 1
+          fi
+
+          high_unfixed_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" and ((.FixedVersion // "") == ""))] | length' trivy-frontend-full.json)
+          echo "HIGH frontend sans correctif détectées : ${high_unfixed_count}"
+
+          if [[ "${high_unfixed_count}" -gt 0 ]]; then
+            target_branch="${GITHUB_BASE_REF:-${GITHUB_REF_NAME}}"
+            if [[ "${target_branch}" == "main" ]]; then
+              if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
+                echo "::error::Des HIGH frontend sans correctif ne sont pas acceptées pour main."
+                exit 1
+              fi
+              if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
+                echo "::error::L'acceptation frontend pour main est incomplète."
+                exit 1
+              fi
+            else
+              echo "::warning::${high_unfixed_count} HIGH frontend sans correctif restent visibles et sont tolérées sur ${target_branch}."
+            fi
+          fi
+
+      - name: Upload frontend Trivy reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-frontend-security-reports-${{ github.run_id }}
+          path: |
+            trivy-frontend-full.json
+            trivy-frontend-high-fixed.json
+            trivy-frontend-critical.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Generate frontend Docker security summary
+        if: always()
+        run: |
+          echo "## Frontend Docker Security Scan - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapport complet : ${{ steps.frontend-full-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- HIGH corrigées bloquantes : ${{ steps.frontend-high-fixed-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CRITICAL bloquantes : ${{ steps.frontend-critical-scan.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Politique HIGH sans correctif : ${{ steps.frontend-residual-policy.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean frontend Docker image
+        if: always()
+        run: docker image rm absences-frontend:security-test || true

@@ -258,3 +258,104 @@ jobs:
       - name: Clean Docker environment
         if: always()
         run: docker compose down -v
+
+  # ============================================================
+  # Pipeline d'intégration continue du frontend React
+  # ============================================================
+
+  frontend-ci:
+
+    name: Build and smoke test frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Valeurs éphémères uniquement destinées à l'intégration CI Compose.
+      POSTGRES_PASSWORD: ci_test_password
+      JWT_SECRET_KEY: ci-test-key-only-not-for-production-2026
+      SEED_PASSWORD: DemoTest2026
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Node 24 est compatible avec Vite 8 et permet un environnement
+      # identique à celui utilisé par le Dockerfile frontend.
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        id: frontend-install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend lint
+        id: frontend-lint
+        working-directory: frontend
+        run: npm run lint
+
+      # Aucun npm test n'est lancé : aucun script de tests frontend n'existe.
+      - name: Build frontend assets
+        id: frontend-build
+        working-directory: frontend
+        run: npm run build
+
+      # Construire le backend requis par le smoke test du reverse proxy
+      # et le frontend dans le même environnement Compose.
+      - name: Build frontend integration services
+        id: frontend-docker-build
+        run: docker compose --profile frontend build backend frontend
+
+      - name: Start frontend integration services
+        id: frontend-start
+        run: docker compose --profile frontend up -d --wait --wait-timeout 90 db backend frontend
+
+      - name: Check frontend containers
+        run: docker compose --profile frontend ps
+
+      - name: Smoke test frontend page
+        id: frontend-http
+        run: |
+          curl --fail --retry 20 --retry-all-errors --retry-delay 2 \
+            --max-time 10 http://localhost:5173/ -o /dev/null
+
+      - name: Smoke test backend health
+        id: backend-http
+        run: |
+          curl --fail --retry 20 --retry-all-errors --retry-delay 2 \
+            --max-time 10 http://localhost:8000/health
+
+      - name: Smoke test frontend reverse proxy
+        id: proxy-http
+        run: |
+          curl --fail --retry 20 --retry-all-errors --retry-delay 2 \
+            --max-time 10 http://localhost:5173/api/health
+
+      - name: Generate frontend CI summary
+        if: always()
+        run: |
+          echo "## Frontend CI - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- npm ci: ${{ steps.frontend-install.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ESLint: ${{ steps.frontend-lint.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Vite build: ${{ steps.frontend-build.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Docker build: ${{ steps.frontend-docker-build.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Services startup: ${{ steps.frontend-start.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Frontend HTTP smoke test: ${{ steps.frontend-http.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backend /health smoke test: ${{ steps.backend-http.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Reverse proxy /api/health: ${{ steps.proxy-http.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show frontend integration logs on failure
+        if: failure()
+        run: docker compose --profile frontend logs --no-color
+
+      # Ne pas supprimer les volumes PostgreSQL locaux ; seuls les conteneurs
+      # et le réseau temporaires de ce job sont retirés.
+      - name: Clean frontend integration environment
+        if: always()
+        run: docker compose --profile frontend down --remove-orphans
