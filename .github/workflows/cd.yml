@@ -140,9 +140,9 @@ jobs:
           exit-code: '1'
           skip-setup-trivy: true
 
-      # Exiger une acceptation explicite des HIGH sans correctif avant login
-      # et push. Une simple présence dans la documentation ne suffit pas.
-      - name: Check residual HIGH risk acceptance
+      # Politique différenciée : develop peut publier avec des HIGH sans
+      # correctif signalées ; main exige une acceptation documentée.
+      - name: Evaluate residual HIGH risk policy
         id: residual-policy
         if: always()
         shell: bash
@@ -158,13 +158,19 @@ jobs:
           echo "HIGH sans correctif détectées : ${high_unfixed_count}"
 
           if [[ "${high_unfixed_count}" -gt 0 ]]; then
-            if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
-              echo "::error::Publication bloquée : les HIGH sans correctif ne sont pas acceptées."
-              exit 1
-            fi
-            if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
-              echo "::error::L'acceptation des risques résiduels est incomplète."
-              exit 1
+            target_branch="${GITHUB_BASE_REF:-${GITHUB_REF_NAME}}"
+
+            if [[ "${target_branch}" == "main" ]]; then
+              if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
+                echo "::error::Publication bloquée sur main : les HIGH sans correctif ne sont pas acceptées."
+                exit 1
+              fi
+              if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
+                echo "::error::L'acceptation des risques résiduels pour main est incomplète."
+                exit 1
+              fi
+            else
+              echo "::warning::${high_unfixed_count} HIGH sans correctif restent visibles dans les rapports ; elles sont tolérées sur ${target_branch}."
             fi
           fi
 

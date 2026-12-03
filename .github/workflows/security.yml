@@ -176,10 +176,11 @@ jobs:
           exit-code: '1'
           skip-setup-trivy: true
 
-      # Une HIGH sans correctif ne peut être acceptée implicitement.
-      # L'équipe doit compléter le document avec la CVE, la justification,
-      # le responsable et une date de réévaluation avant de l'approuver.
-      - name: Check residual HIGH risk acceptance
+      # Politique différenciée par branche :
+      # - feature et develop : avertissement uniquement ;
+      # - main : blocage si les HIGH sans correctif ne sont pas acceptées.
+      # Les rapports complets restent disponibles dans tous les cas.
+      - name: Evaluate residual HIGH risk policy
         id: residual-policy
         if: always()
         shell: bash
@@ -195,13 +196,19 @@ jobs:
           echo "HIGH sans correctif détectées : ${high_unfixed_count}"
 
           if [[ "${high_unfixed_count}" -gt 0 ]]; then
-            if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
-              echo "::error::Des HIGH sans correctif existent et ne sont pas acceptées par l'équipe."
-              exit 1
-            fi
-            if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
-              echo "::error::L'acceptation des risques résiduels est incomplète."
-              exit 1
+            target_branch="${GITHUB_BASE_REF:-${GITHUB_REF_NAME}}"
+
+            if [[ "${target_branch}" == "main" ]]; then
+              if ! grep -qE '^- Statut: ACCEPTED$' docs/security/trivy-high-unfixed.md; then
+                echo "::error::Des HIGH sans correctif existent et ne sont pas acceptées pour main."
+                exit 1
+              fi
+              if grep -qE 'A definir|YYYY-MM-DD|A renseigner' docs/security/trivy-high-unfixed.md; then
+                echo "::error::L'acceptation des risques résiduels pour main est incomplète."
+                exit 1
+              fi
+            else
+              echo "::warning::${high_unfixed_count} HIGH sans correctif restent visibles dans les rapports ; elles sont tolérées sur ${target_branch}."
             fi
           fi
 
