@@ -1,7 +1,7 @@
 # Vulnérabilités HIGH sans correctif connu
 
 Ce document est le registre des risques résiduels identifiés par les rapports
-JSON complets de Trivy.
+JSON complets de Trivy pour le backend et le frontend.
 
 ## Politique par branche
 
@@ -27,13 +27,30 @@ l'équipe n'a été effectuée. Il est utilisé uniquement pour la politique str
 de `main`. Ce fichier ne remplace pas les rapports Trivy et ne doit pas servir à
 masquer une vulnérabilité.
 
+## Remédiation frontend en cours
+
+Le scan Trivy de l'image frontend construite depuis le commit `ad1ab50` a
+signalé 3 CRITICAL et 83 HIGH avec correctif dans l'ancienne image
+`nginxinc/nginx-unprivileged:1.29.4-alpine`. Les CRITICAL connues étaient :
+
+- `brotli-libs` `1.2.0-r0`, corrigé en `1.2.1-r0` ;
+- `libcrypto3` et `libssl3` `3.5.5-r0`, corrigés en `3.5.6-r0`.
+
+Le Dockerfile frontend utilise désormais la base officielle
+`nginx/nginx-unprivileged:1.31.10-alpine-slim` et exécute `apk upgrade --no-cache`
+dans le stage final avant de restaurer l'UID non-root 101. Cette correction
+doit être confirmée par un nouveau build et un nouveau rapport Trivy ; aucune
+vulnérabilité n'est déclarée corrigée avant cette vérification.
+
 ## Registre des risques
 
-Compléter ce tableau uniquement à partir de l'artefact `trivy-full.json` :
+Compléter ce tableau uniquement à partir des artefacts Trivy concernés :
+`trivy-full.json`, `trivy-frontend-full.json`, `trivy-cd-full.json` ou
+`trivy-cd-frontend-full.json`.
 
-| CVE | Paquet / composant | Version installée | Correctif | Justification | Responsable | Réévaluation |
-|---|---|---|---|---|---|---|
-| À compléter après exécution Trivy | À compléter | À compléter | Aucun connu | À compléter | À compléter | YYYY-MM-DD |
+| Source | CVE | Paquet / composant | Version installée | Correctif | Justification | Responsable | Réévaluation |
+|---|---|---|---|---|---|---|---|
+| À compléter après exécution Trivy | À compléter | À compléter | À compléter | Aucun connu | À compléter | À compléter | YYYY-MM-DD |
 
 Pour passer à `ACCEPTED`, l'équipe doit renseigner chaque ligne, désigner un
 responsable, fournir une justification précise, fixer une date de revue et
