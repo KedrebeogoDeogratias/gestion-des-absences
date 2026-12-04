@@ -1,5 +1,19 @@
 # Gestion des absences
 
+Projet universitaire de Master 1 Informatique consacré à la gestion des
+absences, avec une API FastAPI, une interface React/Vite, PostgreSQL, Docker,
+GitHub Actions et une publication des images sur GHCR.
+
+## Documentation DevOps
+
+- [Architecture technique](docs/devops/architecture.md)
+- [Conteneurisation Docker](docs/devops/docker.md)
+- [Stratégie Git](docs/devops/git-workflow.md)
+- [CI/CD](docs/devops/ci-cd.md)
+- [Sécurité DevSecOps](docs/devops/security.md)
+- [Livraison et rollback](docs/devops/delivery-rollback.md)
+- [Validation et résultats](docs/devops/validation.md)
+
 ## Architecture locale
 
 Le projet utilise trois services Docker :
