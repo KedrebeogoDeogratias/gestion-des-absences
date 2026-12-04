@@ -9,6 +9,7 @@ import Enrollments from './pages/admin/Enrollments'
 import Sessions from './pages/teacher/Sessions'
 import Attendance from './pages/teacher/Attendance'
 import AttendanceHistory from './pages/teacher/AttendanceHistory'
+import StudentDashboard from './pages/student/StudentDashboard' 
 
 import './App.css'
 
@@ -313,6 +314,17 @@ function App() {
     </ProtectedRoute>
   }
 />
+
+{/* Espace étudiant */}
+<Route
+  path="/absences"
+  element={
+    <ProtectedRoute allowedRoles={['etudiant']}>
+      <StudentDashboard />
+    </ProtectedRoute>
+  }
+/>
+
     </Routes>
   )
 }
