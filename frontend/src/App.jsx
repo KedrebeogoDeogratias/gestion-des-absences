@@ -1,13 +1,56 @@
+
 import { useState } from 'react'
 import { Routes, Route, useNavigate, Navigate } from 'react-router-dom'
 import api from './services/api'
+
 import Dashboard from './pages/Dashboard'
-import './App.css'
 import Accounts from './pages/admin/Accounts'
 import Enrollments from './pages/admin/Enrollments'
+import Sessions from './pages/teacher/Sessions'
+import Attendance from './pages/teacher/Attendance'
+import AttendanceHistory from './pages/teacher/AttendanceHistory'
 
+import './App.css'
+
+// Protection des pages selon le rôle
+function ProtectedRoute({ allowedRoles, children }) {
+  const token = localStorage.getItem('access_token')
+  const user = JSON.parse(localStorage.getItem('user') || 'null')
+
+  if (!token || !user) {
+    return <Navigate to="/" replace />
+  }
+
+  if (!allowedRoles.includes(user.role)) {
+    return <Navigate to="/unauthorized" replace />
+  }
+
+  return children
+}
+
+// Page accès non autorisé
+function Unauthorized() {
+  const navigate = useNavigate()
+
+  function logout() {
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('user')
+    navigate('/')
+  }
+
+  return (
+    <div style={{ padding: 40 }}>
+      <h1>Accès non autorisé</h1>
+      <p>Cette page n'est pas accessible avec votre rôle.</p>
+      <button onClick={logout}>Se déconnecter</button>
+    </div>
+  )
+}
+
+// Page de connexion
 function LoginPage() {
   const navigate = useNavigate()
+
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
@@ -30,22 +73,25 @@ function LoginPage() {
 
       const role = response.data.user.role
 
-if (['admin', 'enseignant', 'etudiant'].includes(role)) {
-  navigate('/dashboard')
-} else {
-  setMessage('Rôle utilisateur non reconnu.')
-}
-    } catch (error) {
-      const errorMessage =
-        error.response?.data?.detail ||
-        "Impossible de contacter le serveur. Vérifie que le backend fonctionne."
+      if (role === 'admin') {
+        navigate('/dashboard')
+      } else if (role === 'enseignant') {
+        navigate('/sessions')
+      } else if (role === 'etudiant') {
+        navigate('/absences')
+      } else {
+        setMessage('Rôle utilisateur non reconnu.')
+      }
 
-      setMessage(errorMessage)
+    } catch (error) {
+      setMessage(
+        error.response?.data?.detail ||
+        'Impossible de contacter le serveur. Vérifie que le backend fonctionne.'
+      )
     } finally {
       setLoading(false)
     }
   }
-
 
   return (
     <div className="app-layout">
@@ -71,22 +117,24 @@ if (['admin', 'enseignant', 'etudiant'].includes(role)) {
           </div>
 
           <form className="login-form" onSubmit={handleSubmit}>
+
             <div className="form-group">
               <label htmlFor="email">Email</label>
               <input
-  id="email"
-  type="email"
-  placeholder="prenom.nom@ecole.fr"
-  autoComplete="email"
-  value={email}
-  onChange={(event) => setEmail(event.target.value)}
-  required
-/>
+                id="email"
+                type="email"
+                placeholder="prenom.nom@ecole.fr"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
             </div>
 
             <div className="form-group">
               <div className="password-label">
                 <label htmlFor="password">Mot de passe</label>
+
                 <button
                   type="button"
                   className="toggle-password"
@@ -97,14 +145,14 @@ if (['admin', 'enseignant', 'etudiant'].includes(role)) {
               </div>
 
               <input
-  id="password"
-  type={showPassword ? 'text' : 'password'}
-  placeholder="••••••••"
-  autoComplete="current-password"
-  value={password}
-  onChange={(event) => setPassword(event.target.value)}
-  required
-/>
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
             </div>
 
             {message && (
@@ -114,12 +162,13 @@ if (['admin', 'enseignant', 'etudiant'].includes(role)) {
             )}
 
             <button
-  type="submit"
-  className="login-button"
-  disabled={loading}
->
-  {loading ? 'Connexion en cours...' : 'Se connecter'}
-</button>
+              type="submit"
+              className="login-button"
+              disabled={loading}
+            >
+              {loading ? 'Connexion en cours...' : 'Se connecter'}
+            </button>
+
           </form>
 
           <section className="demo-section">
@@ -146,11 +195,13 @@ if (['admin', 'enseignant', 'etudiant'].includes(role)) {
               </div>
             </div>
           </section>
+
         </div>
       </main>
 
       <aside className="presentation-section">
         <div className="presentation-container">
+
           <div className="presentation-heading">
             <h2>Une application, trois espaces</h2>
             <p>
@@ -160,14 +211,9 @@ if (['admin', 'enseignant', 'etudiant'].includes(role)) {
           </div>
 
           <div className="role-list">
+
             <div className="role-card">
-              <div className="role-icon admin-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z" />
-                  <path d="M4 17a3 3 0 0 1 3-3h11" />
-                </svg>
-              </div>
+              <div className="role-icon admin-icon">▣</div>
               <div>
                 <h3>Admin</h3>
                 <p>Crée les cours et les comptes, inscrit les étudiants.</p>
@@ -175,45 +221,98 @@ if (['admin', 'enseignant', 'etudiant'].includes(role)) {
             </div>
 
             <div className="role-card">
-              <div className="role-icon teacher-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M10 6h10M10 12h10M10 18h10" />
-                  <path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17" />
-                </svg>
-              </div>
+              <div className="role-icon teacher-icon">☷</div>
               <div>
                 <h3>Enseignant</h3>
-                <p>Fait l'appel d'une séance : présent, absent ou en retard.</p>
+                <p>Fait l'appel : présent, absent ou en retard.</p>
               </div>
             </div>
 
             <div className="role-card">
-              <div className="role-icon student-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />
-                </svg>
-              </div>
+              <div className="role-icon student-icon">▤</div>
               <div>
                 <h3>Étudiant</h3>
                 <p>Consulte ses absences et leur nombre par cours.</p>
               </div>
             </div>
+
           </div>
         </div>
       </aside>
     </div>
   )
 }
+
+// Routes principales
 function App() {
   return (
     <Routes>
+
+      {/* Connexion */}
       <Route path="/" element={<LoginPage />} />
-      <Route path="/dashboard" element={<Dashboard />} />
+
+      {/* Espace administrateur */}
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/accounts"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <Accounts />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inscriptions"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <Enrollments />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Espace enseignant */}
+      <Route
+        path="/sessions"
+        element={
+          <ProtectedRoute allowedRoles={['admin', 'enseignant']}>
+            <Sessions />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/appel/:sessionId"
+        element={
+          <ProtectedRoute allowedRoles={['admin', 'enseignant']}>
+            <Attendance />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Accès refusé */}
+      <Route path="/unauthorized" element={<Unauthorized />} />
+
+      {/* Route inconnue */}
       <Route path="*" element={<Navigate to="/" replace />} />
-      <Route path="/accounts" element={<Accounts />} />
-      <Route path="/inscriptions" element={<Enrollments />} />
+
+
+<Route
+  path="/historique-appels"
+  element={
+    <ProtectedRoute allowedRoles={['admin', 'enseignant']}>
+      <AttendanceHistory />
+    </ProtectedRoute>
+  }
+/>
     </Routes>
   )
 }
