@@ -27,7 +27,7 @@ l'équipe n'a été effectuée. Il est utilisé uniquement pour la politique str
 de `main`. Ce fichier ne remplace pas les rapports Trivy et ne doit pas servir à
 masquer une vulnérabilité.
 
-## Remédiation frontend en cours
+## Remédiation frontend et validation
 
 Le scan Trivy de l'image frontend construite depuis le commit `ad1ab50` a
 signalé 3 CRITICAL et 83 HIGH avec correctif dans l'ancienne image
@@ -38,9 +38,11 @@ signalé 3 CRITICAL et 83 HIGH avec correctif dans l'ancienne image
 
 Le Dockerfile frontend utilise désormais la base officielle
 `nginx/nginx-unprivileged:1.31.10-alpine-slim` et exécute `apk upgrade --no-cache`
-dans le stage final avant de restaurer l'UID non-root 101. Cette correction
-doit être confirmée par un nouveau build et un nouveau rapport Trivy ; aucune
-vulnérabilité n'est déclarée corrigée avant cette vérification.
+dans le stage final avant de restaurer l'UID non-root 101. La reconstruction et
+le Security Scan ont réussi au commit `d63a61f`, selon les résultats validés du
+projet. Cette réussite confirme le passage des contrôles bloquants de cette
+exécution ; elle ne permet pas d'affirmer que la nouvelle image contient zéro
+vulnérabilité totale sans disposer de son dernier rapport Trivy complet.
 
 ## Registre des risques
 
