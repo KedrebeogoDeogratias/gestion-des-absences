@@ -1,0 +1,381 @@
+
+.enrollments-layout {
+  min-height: 100vh;
+  display: flex;
+  background: #F6F7FB;
+  color: #1B2030;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.enrollments-sidebar {
+  width: 248px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 24px 16px;
+  background: #fff;
+  border-right: 1px solid #E4E7EF;
+  box-sizing: border-box;
+}
+
+.enrollments-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.enrollments-brand-icon {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #3B5BDB;
+  color: white;
+}
+
+.enrollments-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.enrollments-nav-title {
+  padding: 0 12px 6px;
+  color: #6B7385;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+.enrollments-nav-item {
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #3D4558;
+  font: 500 15px Inter, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.enrollments-nav-item:hover {
+  background: #F3F5FA;
+}
+
+.enrollments-nav-item.active {
+  background: #EDF1FF;
+  color: #2F4AC0;
+  font-weight: 600;
+}
+
+.enrollments-profile {
+  margin-top: auto;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  background: #F6F7FB;
+}
+
+.enrollments-profile-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #F3EEFF;
+  color: #5B34B5;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.enrollments-profile-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.enrollments-profile-info strong {
+  font-size: 14px;
+}
+
+.enrollments-profile-info span {
+  color: #5B6478;
+  font-size: 12px;
+}
+
+.enrollments-logout {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #5B6478;
+  cursor: pointer;
+}
+
+.enrollments-main {
+  flex: 1;
+  min-width: 0;
+  padding: 32px 40px 48px;
+  box-sizing: border-box;
+}
+
+.enrollments-content {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.enrollments-header h1 {
+  margin: 0 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.enrollments-header p {
+  margin: 0;
+  color: #5B6478;
+  font-size: 15px;
+}
+
+.enrollments-alert {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.enrollments-alert.success {
+  background: #E7F5EE;
+  color: #1E6B45;
+}
+
+.enrollments-alert.error {
+  background: #FDECEC;
+  color: #B42318;
+}
+
+.enrollments-course-card,
+.enrollments-list-card,
+.enrollments-add-card {
+  padding: 20px;
+  border: 1px solid #E4E7EF;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.enrollments-course-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 500px;
+}
+
+.enrollments-course-card label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.enrollments-course-card select {
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid #D5DAE5;
+  border-radius: 10px;
+  background: #fff;
+  color: #1B2030;
+  font: 15px Inter, sans-serif;
+}
+
+.enrollments-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 24px;
+}
+
+.enrollments-card-header {
+  margin-bottom: 18px;
+}
+
+.enrollments-card-header h2 {
+  margin: 0 0 5px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.enrollments-card-header p {
+  margin: 0;
+  color: #6B7385;
+  font-size: 13px;
+}
+
+.enrollments-student-list,
+.enrollments-available-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.enrollments-student-row {
+  min-width: 0;
+  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #EEF0F5;
+}
+
+.enrollments-student-avatar {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #EDF1FF;
+  color: #2F4AC0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.enrollments-student-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.enrollments-student-info strong {
+  overflow: hidden;
+  color: #1B2030;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enrollments-student-info span {
+  overflow: hidden;
+  color: #6B7385;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enrollments-remove-button,
+.enrollments-add-button {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.enrollments-remove-button {
+  color: #B42318;
+}
+
+.enrollments-remove-button:hover {
+  background: #FDECEC;
+}
+
+.enrollments-add-button {
+  background: #EDF1FF;
+  color: #2F4AC0;
+}
+
+.enrollments-add-button:hover {
+  background: #DCE3FF;
+}
+
+.enrollments-add-button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.enrollments-search {
+  height: 44px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #D5DAE5;
+  border-radius: 10px;
+  color: #6B7385;
+}
+
+.enrollments-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #1B2030;
+  font: 14px Inter, sans-serif;
+}
+
+.enrollments-empty,
+.enrollments-loading {
+  padding: 30px 12px;
+  color: #6B7385;
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .enrollments-sidebar {
+    width: 210px;
+  }
+
+  .enrollments-main {
+    padding: 28px 20px;
+  }
+
+  .enrollments-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .enrollments-layout {
+    flex-direction: column;
+  }
+
+  .enrollments-sidebar {
+    width: 100%;
+    padding: 16px;
+  }
+
+  .enrollments-main {
+    padding: 24px 14px;
+  }
+}
+
