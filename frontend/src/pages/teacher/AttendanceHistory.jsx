@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../services/api'
 import './Teacher.css'
@@ -40,8 +40,43 @@ export default function AttendanceHistory() {
     return 'Une erreur est survenue. Vérifiez la connexion au serveur.'
   }
 
-  // Charger les appels
-  const loadHistory = useCallback(async () => {
+  // Chargement initial de l'historique
+  useEffect(() => {
+    let cancelled = false
+
+    async function initialLoad() {
+      try {
+        const response = await api.get('/sessions')
+
+        const completedSessions = response.data.filter(
+          session => session.attendance_done === true
+        )
+
+        if (!cancelled) {
+          setSessions(completedSessions)
+          setError('')
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err)
+          setError(getErrorMessage(err))
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    initialLoad()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Actualiser l'historique manuellement
+  async function loadHistory() {
     try {
       setLoading(true)
       setError('')
@@ -55,18 +90,13 @@ export default function AttendanceHistory() {
       )
 
       setSessions(completedSessions)
-
     } catch (err) {
       console.error(err)
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [])
-
-  useEffect(() => {
-    loadHistory()
-  }, [loadHistory])
+  }
 
   // Sélectionner ou désélectionner un appel
   function toggleSelection(id) {

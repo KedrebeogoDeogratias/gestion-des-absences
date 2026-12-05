@@ -4,6 +4,30 @@ import { useNavigate, Navigate } from 'react-router-dom'
 import api from '../services/api'
 import './Dashboard.css'
 
+// Récupération des données du tableau de bord
+async function fetchDashboardData() {
+  const [coursesResponse, teachersResponse] = await Promise.all([
+    api.get('/courses'),
+    api.get('/users', { params: { role: 'enseignant' } }),
+  ])
+
+  return {
+    courses: coursesResponse.data,
+    teachers: teachersResponse.data,
+  }
+}
+
+function getErrorMessage(err, fallback) {
+  const detail = err.response?.data?.detail
+
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail.map(item => item.msg).join(', ')
+  }
+
+  return fallback
+}
+
 function AppIcon({ name, size = 20 }) {
   const common = {
     width: size,
@@ -73,54 +97,84 @@ function Dashboard() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  const getErrorMessage = (err, fallback) => {
-    const detail = err.response?.data?.detail
-    if (typeof detail === 'string') return detail
-    if (Array.isArray(detail)) return detail.map(item => item.msg).join(', ')
-    return fallback
-  }
+  // Chargement initial des données
+  useEffect(() => {
+    let cancelled = false
 
+    async function initialLoad() {
+      try {
+        const result = await fetchDashboardData()
+
+        if (!cancelled) {
+          setCourses(result.courses)
+          setTeachers(result.teachers)
+
+          if (result.teachers.length > 0) {
+            setDraftTeacher(String(result.teachers[0].id))
+          }
+
+          setError('')
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            getErrorMessage(err, 'Impossible de charger les cours.')
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    if (user?.role === 'admin') {
+      initialLoad()
+    }
+
+    return () => {
+      cancelled = true
+    }
+  }, [user?.role])
+
+  // Actualiser les données après une action
   async function loadData() {
     try {
       setLoading(true)
       setError('')
 
-      const [coursesResponse, teachersResponse] = await Promise.all([
-        api.get('/courses'),
-        api.get('/users', { params: { role: 'enseignant' } }),
-      ])
+      const result = await fetchDashboardData()
 
-      setCourses(coursesResponse.data)
-      setTeachers(teachersResponse.data)
+      setCourses(result.courses)
+      setTeachers(result.teachers)
 
-      if (teachersResponse.data.length > 0) {
-        setDraftTeacher(String(teachersResponse.data[0].id))
+      if (result.teachers.length > 0) {
+        setDraftTeacher(current =>
+          current || String(result.teachers[0].id)
+        )
       }
     } catch (err) {
-      setError(getErrorMessage(err, 'Impossible de charger les cours.'))
+      setError(
+        getErrorMessage(err, 'Impossible de charger les cours.')
+      )
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => {
-    if (user?.role === 'admin') {
-      loadData()
-    } else {
-      setLoading(false)
-    }
-  }, [])
-
   const filteredCourses = useMemo(() => {
     const search = query.trim().toLowerCase()
 
-    return courses.filter((course) =>
+    return courses.filter(course =>
       course.name.toLowerCase().includes(search) ||
       course.teacher.name.toLowerCase().includes(search)
     )
   }, [courses, query])
 
-  const teachersCount = new Set(courses.map(course => course.teacher.id)).size
+  const teachersCount = new Set(
+    courses.map(course => course.teacher.id)
+  ).size
+
   const sessionsCount = courses.reduce(
     (total, course) => total + course.session_count,
     0
@@ -132,7 +186,7 @@ function Dashboard() {
     navigate('/')
   }
 
-  const handleAddCourse = async (event) => {
+  const handleAddCourse = async event => {
     event.preventDefault()
     setError('')
     setMessage('')
@@ -158,16 +212,23 @@ function Dashboard() {
       setDraftName('')
       setShowForm(false)
       setMessage('Cours créé avec succès.')
+
       await loadData()
     } catch (err) {
-      setError(getErrorMessage(err, 'La création du cours a échoué.'))
+      setError(
+        getErrorMessage(err, 'La création du cours a échoué.')
+      )
     } finally {
       setSaving(false)
     }
   }
 
-  const handleDelete = async (course) => {
-    if (!window.confirm(`Voulez-vous vraiment supprimer le cours "${course.name}" ?`)) {
+  const handleDelete = async course => {
+    if (
+      !window.confirm(
+        `Voulez-vous vraiment supprimer le cours "${course.name}" ?`
+      )
+    ) {
       return
     }
 
@@ -176,14 +237,17 @@ function Dashboard() {
 
     try {
       await api.delete(`/courses/${course.id}`)
+
       setMessage('Cours supprimé avec succès.')
       await loadData()
     } catch (err) {
-      setError(getErrorMessage(err, 'La suppression du cours a échoué.'))
+      setError(
+        getErrorMessage(err, 'La suppression du cours a échoué.')
+      )
     }
   }
 
-  const handleEdit = async (course) => {
+  const handleEdit = async course => {
     const newName = window.prompt('Nom du cours :', course.name)
 
     if (newName === null || !newName.trim()) return
@@ -220,12 +284,19 @@ function Dashboard() {
       setMessage('Cours modifié avec succès.')
       await loadData()
     } catch (err) {
-      setError(getErrorMessage(err, 'La modification du cours a échoué.'))
+      setError(
+        getErrorMessage(err, 'La modification du cours a échoué.')
+      )
     }
   }
 
   const handleExport = () => {
-    const headers = ['Cours', 'Enseignant', 'Étudiants inscrits', 'Séances']
+    const headers = [
+      'Cours',
+      'Enseignant',
+      'Étudiants inscrits',
+      'Séances',
+    ]
 
     const rows = courses.map(course => [
       course.name,
@@ -235,7 +306,13 @@ function Dashboard() {
     ])
 
     const csv = [headers, ...rows]
-      .map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';'))
+      .map(row =>
+        row
+          .map(value =>
+            `"${String(value).replaceAll('"', '""')}"`
+          )
+          .join(';')
+      )
       .join('\n')
 
     const blob = new Blob(['\uFEFF' + csv], {
@@ -244,9 +321,11 @@ function Dashboard() {
 
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
+
     link.href = url
     link.download = 'cours.csv'
     link.click()
+
     URL.revokeObjectURL(url)
   }
 
@@ -267,8 +346,14 @@ function Dashboard() {
       <aside className="admin-sidebar">
         <div className="sidebar-brand">
           <div className="sidebar-logo">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M10 6h10M10 12h10M10 18h10" />
               <path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17" />
             </svg>
@@ -284,12 +369,18 @@ function Dashboard() {
             Cours
           </button>
 
-          <button className="sidebar-link" onClick={() => navigate('/accounts')}>
+          <button
+            className="sidebar-link"
+            onClick={() => navigate('/accounts')}
+          >
             <AppIcon name="user" size={21} />
             Comptes
           </button>
 
-          <button className="sidebar-link" onClick={() => navigate('/inscriptions')}>
+          <button
+            className="sidebar-link"
+            onClick={() => navigate('/inscriptions')}
+          >
             <AppIcon name="clipboard" size={21} />
             Inscriptions
           </button>
@@ -297,7 +388,12 @@ function Dashboard() {
 
         <div className="sidebar-user">
           <div className="user-avatar">
-            {(user.name || 'AD').split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()}
+            {(user.name || 'AD')
+              .split(' ')
+              .map(part => part[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()}
           </div>
 
           <div className="sidebar-user-info">
@@ -324,7 +420,10 @@ function Dashboard() {
             </div>
 
             <div className="header-actions">
-              <button className="export-button" onClick={handleExport}>
+              <button
+                className="export-button"
+                onClick={handleExport}
+              >
                 ↓ Exporter CSV
               </button>
 
@@ -337,8 +436,13 @@ function Dashboard() {
             </div>
           </header>
 
-          {error && <div className="dashboard-alert error">{error}</div>}
-          {message && <div className="dashboard-alert success">{message}</div>}
+          {error && (
+            <div className="dashboard-alert error">{error}</div>
+          )}
+
+          {message && (
+            <div className="dashboard-alert success">{message}</div>
+          )}
 
           <section className="stats-grid">
             <article className="stat-card">
@@ -358,7 +462,10 @@ function Dashboard() {
           </section>
 
           {showForm && (
-            <form className="course-form" onSubmit={handleAddCourse}>
+            <form
+              className="course-form"
+              onSubmit={handleAddCourse}
+            >
               <h2>Nouveau cours</h2>
 
               <div className="course-form-fields">
@@ -367,7 +474,9 @@ function Dashboard() {
                   <input
                     id="course-name"
                     value={draftName}
-                    onChange={event => setDraftName(event.target.value)}
+                    onChange={event =>
+                      setDraftName(event.target.value)
+                    }
                     placeholder="Ex. Algorithmique"
                     required
                   />
@@ -378,10 +487,13 @@ function Dashboard() {
                   <select
                     id="course-teacher"
                     value={draftTeacher}
-                    onChange={event => setDraftTeacher(event.target.value)}
+                    onChange={event =>
+                      setDraftTeacher(event.target.value)
+                    }
                     required
                   >
                     <option value="">Choisir un enseignant</option>
+
                     {teachers.map(teacher => (
                       <option key={teacher.id} value={teacher.id}>
                         {teacher.name}
@@ -398,13 +510,19 @@ function Dashboard() {
                   Annuler
                 </button>
 
-                <button className="new-course-button" type="submit" disabled={saving}>
+                <button
+                  className="new-course-button"
+                  type="submit"
+                  disabled={saving}
+                >
                   {saving ? 'Création...' : 'Créer le cours'}
                 </button>
               </div>
 
               {teachers.length === 0 && (
-                <p>Aucun enseignant disponible. Créez d'abord un compte enseignant.</p>
+                <p>
+                  Aucun enseignant disponible. Créez d'abord un compte enseignant.
+                </p>
               )}
             </form>
           )}
@@ -438,40 +556,42 @@ function Dashboard() {
                     <tr>
                       <td colSpan="5">Chargement des cours...</td>
                     </tr>
-                  ) : filteredCourses.map(course => (
-                    <tr key={course.id}>
-                      <td>
-                        <div className="course-name-cell">
-                          <span className="course-initial">
-                            {course.name.slice(0, 2).toUpperCase()}
-                          </span>
-                          <strong>{course.name}</strong>
-                        </div>
-                      </td>
+                  ) : (
+                    filteredCourses.map(course => (
+                      <tr key={course.id}>
+                        <td>
+                          <div className="course-name-cell">
+                            <span className="course-initial">
+                              {course.name.slice(0, 2).toUpperCase()}
+                            </span>
+                            <strong>{course.name}</strong>
+                          </div>
+                        </td>
 
-                      <td>{course.teacher.name}</td>
-                      <td>{course.student_count}</td>
-                      <td>{course.session_count}</td>
+                        <td>{course.teacher.name}</td>
+                        <td>{course.student_count}</td>
+                        <td>{course.session_count}</td>
 
-                      <td className="course-actions">
-                        <button
-                          className="edit-action"
-                          title="Modifier"
-                          onClick={() => handleEdit(course)}
-                        >
-                          <AppIcon name="edit" size={19} />
-                        </button>
+                        <td className="course-actions">
+                          <button
+                            className="edit-action"
+                            title="Modifier"
+                            onClick={() => handleEdit(course)}
+                          >
+                            <AppIcon name="edit" size={19} />
+                          </button>
 
-                        <button
-                          className="delete-action"
-                          title="Supprimer"
-                          onClick={() => handleDelete(course)}
-                        >
-                          <AppIcon name="trash" size={19} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          <button
+                            className="delete-action"
+                            title="Supprimer"
+                            onClick={() => handleDelete(course)}
+                          >
+                            <AppIcon name="trash" size={19} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
 
                   {!loading && filteredCourses.length === 0 && (
                     <tr>

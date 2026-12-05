@@ -31,11 +31,52 @@ export default function Attendance() {
   }
 
   // Charger les données de l'appel
+  useEffect(() => {
+    let cancelled = false
+
+    async function initialLoad() {
+      try {
+        const response = await api.get(
+          `/sessions/${sessionId}/attendance`
+        )
+
+        if (!cancelled) {
+          setSession(response.data.session)
+
+          setRecords(
+            response.data.records.map(record => ({
+              student_id: record.student.id,
+              name: record.student.name,
+              status: record.status || '',
+            }))
+          )
+
+          setError('')
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.detail ||
+            "Impossible de charger l'appel."
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    initialLoad()
+
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId])
+
+  // Recharger les données après l'enregistrement
   async function loadAttendance() {
     try {
-      setLoading(true)
-      setError('')
-
       const response = await api.get(
         `/sessions/${sessionId}/attendance`
       )
@@ -49,20 +90,13 @@ export default function Attendance() {
           status: record.status || '',
         }))
       )
-
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-        "Impossible de charger l'appel."
+        "Impossible de recharger l'appel."
       )
-    } finally {
-      setLoading(false)
     }
   }
-
-  useEffect(() => {
-    loadAttendance()
-  }, [sessionId])
 
   // Calcul des compteurs
   const counts = useMemo(() => ({

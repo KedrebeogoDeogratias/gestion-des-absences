@@ -1,12 +1,11 @@
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../services/api'
 import './Teacher.css'
 
 export default function Sessions() {
   const navigate = useNavigate()
-
   const user = JSON.parse(localStorage.getItem('user') || 'null')
 
   const [sessions, setSessions] = useState([])
@@ -40,25 +39,68 @@ export default function Sessions() {
     return sessionDate <= today
   }
 
-  // Charger les séances et les cours
+  // Récupérer les séances et les cours sans modifier directement le state
+  const requestData = useCallback(async () => {
+    const [sessionsRes, coursesRes] = await Promise.all([
+      api.get('/sessions', {
+        params: {
+          ...(courseId !== 'all' ? { course_id: courseId } : {}),
+          ...(period !== 'all' ? { period } : {}),
+        },
+      }),
+      api.get('/courses'),
+    ])
+
+    return {
+      sessions: sessionsRes.data,
+      courses: coursesRes.data,
+    }
+  }, [courseId, period])
+
+  // Charger les données lorsque les filtres changent
+  useEffect(() => {
+    let cancelled = false
+
+    async function fetchData() {
+      try {
+        const result = await requestData()
+
+        if (!cancelled) {
+          setSessions(result.sessions)
+          setCourses(result.courses)
+          setError('')
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.detail ||
+            'Impossible de charger les séances.'
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    fetchData()
+
+    return () => {
+      cancelled = true
+    }
+  }, [requestData])
+
+  // Actualiser les données après une création ou une suppression
   async function loadData() {
     try {
       setLoading(true)
       setError('')
 
-      const [sessionsRes, coursesRes] = await Promise.all([
-        api.get('/sessions', {
-          params: {
-            ...(courseId !== 'all' ? { course_id: courseId } : {}),
-            ...(period !== 'all' ? { period } : {}),
-          },
-        }),
-        api.get('/courses'),
-      ])
+      const result = await requestData()
 
-      setSessions(sessionsRes.data)
-      setCourses(coursesRes.data)
-
+      setSessions(result.sessions)
+      setCourses(result.courses)
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -69,16 +111,11 @@ export default function Sessions() {
     }
   }
 
-  useEffect(() => {
-    loadData()
-  }, [courseId, period])
-
   // Faire l'appel depuis le menu
   function openAvailableAttendance() {
     const availableSession = sessions
-      .filter(session => canTakeAttendance(session))
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .find(session => true)
+      .filter(canTakeAttendance)
+      .sort((a, b) => a.date.localeCompare(b.date))[0]
 
     if (availableSession) {
       navigate(`/appel/${availableSession.id}`)
@@ -111,7 +148,6 @@ export default function Sessions() {
       })
 
       await loadData()
-
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -130,7 +166,6 @@ export default function Sessions() {
       setError('')
       await api.delete(`/sessions/${id}`)
       await loadData()
-
     } catch (err) {
       setError(
         err.response?.data?.detail ||

@@ -33,6 +33,7 @@ function Icon({ name, size = 19 }) {
 export default function Enrollments() {
   const navigate = useNavigate()
   const currentUser = JSON.parse(localStorage.getItem('user') || '{}')
+  const currentUserRole = currentUser.role
 
   const [courses, setCourses] = useState([])
   const [users, setUsers] = useState([])
@@ -44,85 +45,113 @@ export default function Enrollments() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  async function loadCourses() {
-    const response = await api.get('/courses')
-    setCourses(response.data)
-
-    if (response.data.length > 0) {
-      setSelectedCourse((previous) => {
-        if (previous && response.data.some((course) => String(course.id) === previous)) {
-          return previous
-        }
-        return String(response.data[0].id)
-      })
-    } else {
-      setSelectedCourse('')
-      setEnrolled([])
-    }
-  }
-
-  async function loadUsers() {
-    const response = await api.get('/users', { params: { role: 'etudiant' } })
-    setUsers(response.data)
-  }
-
-  async function loadEnrolled(courseId) {
-    if (!courseId) {
-      setEnrolled([])
-      return
-    }
-
-    const response = await api.get(`/courses/${courseId}/students`)
-    setEnrolled(response.data)
-  }
-
+  // Chargement initial des cours et des étudiants
   useEffect(() => {
-    if (currentUser.role !== 'admin') {
+    if (currentUserRole !== 'admin') {
       navigate('/')
       return
     }
 
+    let cancelled = false
+
     async function initialize() {
       try {
-        setLoading(true)
+        const [coursesResponse, usersResponse] = await Promise.all([
+          api.get('/courses'),
+          api.get('/users', { params: { role: 'etudiant' } }),
+        ])
+
+        if (cancelled) return
+
+        setCourses(coursesResponse.data)
+        setUsers(usersResponse.data)
+
+        if (coursesResponse.data.length > 0) {
+          setSelectedCourse(previous => {
+            if (
+              previous &&
+              coursesResponse.data.some(
+                course => String(course.id) === previous
+              )
+            ) {
+              return previous
+            }
+
+            return String(coursesResponse.data[0].id)
+          })
+        } else {
+          setSelectedCourse('')
+          setEnrolled([])
+        }
+
         setError('')
-        await Promise.all([loadCourses(), loadUsers()])
       } catch (err) {
-        setError(err.response?.data?.detail || 'Impossible de charger les données.')
+        if (!cancelled) {
+          setError(
+            err.response?.data?.detail ||
+            'Impossible de charger les données.'
+          )
+        }
       } finally {
-        setLoading(false)
+        if (!cancelled) {
+          setLoading(false)
+        }
       }
     }
 
     initialize()
-  }, [])
 
+    return () => {
+      cancelled = true
+    }
+  }, [currentUserRole, navigate])
+
+  // Charger les étudiants inscrits au cours sélectionné
   useEffect(() => {
     if (!selectedCourse) return
 
+    let cancelled = false
+
     async function refreshEnrolled() {
       try {
-        const response = await api.get(`/courses/${selectedCourse}/students`)
-        setEnrolled(response.data)
-        setError('')
+        const response = await api.get(
+          `/courses/${selectedCourse}/students`
+        )
+
+        if (!cancelled) {
+          setEnrolled(response.data)
+          setError('')
+        }
       } catch (err) {
-        setError(err.response?.data?.detail || 'Impossible de charger les inscriptions.')
+        if (!cancelled) {
+          setError(
+            err.response?.data?.detail ||
+            'Impossible de charger les inscriptions.'
+          )
+        }
       }
     }
 
     refreshEnrolled()
+
+    return () => {
+      cancelled = true
+    }
   }, [selectedCourse])
 
+  // Identifiants des étudiants déjà inscrits
   const enrolledIds = useMemo(
-    () => new Set(enrolled.map((student) => student.id)),
-    [enrolled],
+    () => new Set(enrolled.map(student => student.id)),
+    [enrolled]
   )
 
+  // Étudiants disponibles après recherche
   const availableStudents = useMemo(() => {
     const term = search.trim().toLowerCase()
 
-    return users.filter((student) => {
+    return users.filter(student => {
       const notEnrolled = !enrolledIds.has(student.id)
+
       const matches = !term ||
         student.name.toLowerCase().includes(term) ||
         student.email.toLowerCase().includes(term)
@@ -131,6 +160,7 @@ export default function Enrollments() {
     })
   }, [users, enrolledIds, search])
 
+  // Inscrire un étudiant
   async function enrollStudent(student) {
     if (!selectedCourse) return
 
@@ -144,14 +174,23 @@ export default function Enrollments() {
       })
 
       setMessage(`${student.name} a été inscrit(e) au cours.`)
-      await loadEnrolled(selectedCourse)
+
+      const response = await api.get(
+        `/courses/${selectedCourse}/students`
+      )
+
+      setEnrolled(response.data)
     } catch (err) {
-      setError(err.response?.data?.detail || "L'inscription a échoué.")
+      setError(
+        err.response?.data?.detail ||
+        "L'inscription a échoué."
+      )
     } finally {
       setSaving(false)
     }
   }
 
+  // Retirer un étudiant du cours
   async function removeStudent(student) {
     if (!window.confirm(`Retirer ${student.name} de ce cours ?`)) return
 
@@ -159,15 +198,26 @@ export default function Enrollments() {
       setError('')
       setMessage('')
 
-      await api.delete(`/courses/${selectedCourse}/students/${student.id}`)
+      await api.delete(
+        `/courses/${selectedCourse}/students/${student.id}`
+      )
 
       setMessage(`${student.name} a été retiré(e) du cours.`)
-      await loadEnrolled(selectedCourse)
+
+      const response = await api.get(
+        `/courses/${selectedCourse}/students`
+      )
+
+      setEnrolled(response.data)
     } catch (err) {
-      setError(err.response?.data?.detail || 'La suppression a échoué.')
+      setError(
+        err.response?.data?.detail ||
+        'La suppression a échoué.'
+      )
     }
   }
 
+  // Déconnexion
   function logout() {
     localStorage.removeItem('access_token')
     localStorage.removeItem('user')
@@ -177,6 +227,7 @@ export default function Enrollments() {
   return (
     <div className="enrollments-layout">
       <aside className="enrollments-sidebar">
+
         <div className="enrollments-brand">
           <div className="enrollments-brand-icon">
             <Icon name="enrollments" />
@@ -185,13 +236,21 @@ export default function Enrollments() {
         </div>
 
         <div className="enrollments-navigation">
-          <span className="enrollments-nav-title">Administration</span>
+          <span className="enrollments-nav-title">
+            Administration
+          </span>
 
-          <button className="enrollments-nav-item" onClick={() => navigate('/dashboard')}>
+          <button
+            className="enrollments-nav-item"
+            onClick={() => navigate('/dashboard')}
+          >
             <Icon name="courses" /> Cours
           </button>
 
-          <button className="enrollments-nav-item" onClick={() => navigate('/accounts')}>
+          <button
+            className="enrollments-nav-item"
+            onClick={() => navigate('/accounts')}
+          >
             <Icon name="accounts" /> Comptes
           </button>
 
@@ -202,11 +261,17 @@ export default function Enrollments() {
 
         <div className="enrollments-profile">
           <div className="enrollments-profile-avatar">AD</div>
+
           <div className="enrollments-profile-info">
             <strong>{currentUser.name || 'Admin démo'}</strong>
             <span>Administrateur</span>
           </div>
-          <button className="enrollments-logout" onClick={logout} title="Se déconnecter">
+
+          <button
+            className="enrollments-logout"
+            onClick={logout}
+            title="Se déconnecter"
+          >
             <Icon name="logout" size={18} />
           </button>
         </div>
@@ -214,27 +279,43 @@ export default function Enrollments() {
 
       <main className="enrollments-main">
         <div className="enrollments-content">
+
           <header className="enrollments-header">
             <h1>Inscriptions</h1>
             <p>Gérez les étudiants inscrits à chaque cours.</p>
           </header>
 
-          {error && <div className="enrollments-alert error">{error}</div>}
-          {message && <div className="enrollments-alert success">{message}</div>}
+          {error && (
+            <div className="enrollments-alert error">
+              {error}
+            </div>
+          )}
+
+          {message && (
+            <div className="enrollments-alert success">
+              {message}
+            </div>
+          )}
 
           <section className="enrollments-course-card">
-            <label htmlFor="enrollment-course">Sélectionner un cours</label>
+            <label htmlFor="enrollment-course">
+              Sélectionner un cours
+            </label>
+
             <select
               id="enrollment-course"
               value={selectedCourse}
-              onChange={(event) => {
+              onChange={event => {
                 setSelectedCourse(event.target.value)
                 setMessage('')
                 setError('')
               }}
             >
-              {courses.length === 0 && <option value="">Aucun cours disponible</option>}
-              {courses.map((course) => (
+              {courses.length === 0 && (
+                <option value="">Aucun cours disponible</option>
+              )}
+
+              {courses.map(course => (
                 <option key={course.id} value={course.id}>
                   {course.name} — {course.teacher.name}
                 </option>
@@ -243,14 +324,21 @@ export default function Enrollments() {
           </section>
 
           {loading ? (
-            <div className="enrollments-loading">Chargement des inscriptions...</div>
+            <div className="enrollments-loading">
+              Chargement des inscriptions...
+            </div>
           ) : (
             <div className="enrollments-columns">
+
+              {/* ÉTUDIANTS INSCRITS */}
               <section className="enrollments-list-card">
+
                 <div className="enrollments-card-header">
                   <div>
                     <h2>Étudiants inscrits</h2>
-                    <p>{enrolled.length} étudiant(s) dans ce cours</p>
+                    <p>
+                      {enrolled.length} étudiant(s) dans ce cours
+                    </p>
                   </div>
                 </div>
 
@@ -260,15 +348,25 @@ export default function Enrollments() {
                   </div>
                 ) : (
                   <div className="enrollments-student-list">
-                    {enrolled.map((student) => (
-                      <div className="enrollments-student-row" key={student.id}>
+                    {enrolled.map(student => (
+                      <div
+                        className="enrollments-student-row"
+                        key={student.id}
+                      >
                         <div className="enrollments-student-avatar">
-                          {student.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
+                          {student.name
+                            .split(' ')
+                            .map(part => part[0])
+                            .join('')
+                            .slice(0, 2)
+                            .toUpperCase()}
                         </div>
+
                         <div className="enrollments-student-info">
                           <strong>{student.name}</strong>
                           <span>{student.email}</span>
                         </div>
+
                         <button
                           className="enrollments-remove-button"
                           title="Retirer de ce cours"
@@ -282,19 +380,24 @@ export default function Enrollments() {
                 )}
               </section>
 
+              {/* AJOUTER UN ÉTUDIANT */}
               <section className="enrollments-add-card">
+
                 <div className="enrollments-card-header">
                   <div>
                     <h2>Ajouter un étudiant</h2>
-                    <p>Recherchez un étudiant pour l'inscrire.</p>
+                    <p>
+                      Recherchez un étudiant pour l'inscrire.
+                    </p>
                   </div>
                 </div>
 
                 <div className="enrollments-search">
                   <Icon name="search" size={18} />
+
                   <input
                     value={search}
-                    onChange={(event) => setSearch(event.target.value)}
+                    onChange={event => setSearch(event.target.value)}
                     placeholder="Nom ou adresse email..."
                   />
                 </div>
@@ -305,15 +408,25 @@ export default function Enrollments() {
                       Aucun étudiant disponible.
                     </div>
                   ) : (
-                    availableStudents.map((student) => (
-                      <div className="enrollments-student-row" key={student.id}>
+                    availableStudents.map(student => (
+                      <div
+                        className="enrollments-student-row"
+                        key={student.id}
+                      >
                         <div className="enrollments-student-avatar">
-                          {student.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
+                          {student.name
+                            .split(' ')
+                            .map(part => part[0])
+                            .join('')
+                            .slice(0, 2)
+                            .toUpperCase()}
                         </div>
+
                         <div className="enrollments-student-info">
                           <strong>{student.name}</strong>
                           <span>{student.email}</span>
                         </div>
+
                         <button
                           className="enrollments-add-button"
                           title="Inscrire cet étudiant"
@@ -327,6 +440,7 @@ export default function Enrollments() {
                   )}
                 </div>
               </section>
+
             </div>
           )}
         </div>

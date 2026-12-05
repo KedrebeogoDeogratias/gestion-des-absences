@@ -17,34 +17,45 @@ export default function StudentDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  async function loadData() {
-    try {
-      setLoading(true)
-      setError('')
-
-      const params = courseId !== 'all'
-        ? { course_id: courseId }
-        : {}
-
-      const [absencesResponse, attendanceResponse] = await Promise.all([
-        api.get('/me/absences', { params }),
-        api.get('/me/attendance', { params }),
-      ])
-
-      setData(absencesResponse.data)
-      setAttendance(attendanceResponse.data.records || [])
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Impossible de charger vos données.'
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
-
+  // Chargement des données selon le cours sélectionné
   useEffect(() => {
-    loadData()
+    let cancelled = false
+
+    async function initialLoad() {
+      try {
+        const params = courseId !== 'all'
+          ? { course_id: courseId }
+          : {}
+
+        const [absencesResponse, attendanceResponse] = await Promise.all([
+          api.get('/me/absences', { params }),
+          api.get('/me/attendance', { params }),
+        ])
+
+        if (!cancelled) {
+          setData(absencesResponse.data)
+          setAttendance(attendanceResponse.data.records || [])
+          setError('')
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.detail ||
+            'Impossible de charger vos données.'
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    initialLoad()
+
+    return () => {
+      cancelled = true
+    }
   }, [courseId])
 
   function logout() {
@@ -238,8 +249,6 @@ export default function StudentDashboard() {
                           {item.retards} retard(s)
                         </span>
                       </div>
-
-                      
                     </article>
                   ))}
                 </div>
@@ -257,7 +266,6 @@ export default function StudentDashboard() {
                 </div>
               </div>
 
-              {/* Filtres */}
               <div className="student-history-filters">
                 <select
                   value={courseId}
