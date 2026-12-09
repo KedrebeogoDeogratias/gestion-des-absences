@@ -1,0 +1,248 @@
+# ============================================================
+# Security Scan - Gestion des absences
+# Analyse de sécurité des dépendances et des images Docker
+# ============================================================
+
+name: Security Scan
+
+# ------------------------------------------------------------
+# 1. Déclenchement du workflow
+# ------------------------------------------------------------
+
+on:
+  # Permet à cd.yml de réutiliser les contrôles de sécurité existants.
+  workflow_call:
+
+  # Les push sur main et develop ne sont pas listés ici : cd.yml appelle
+  # déjà ce workflow sur ces branches, ce qui évite de le lancer deux fois.
+  push:
+    branches:
+      - 'feature/**'
+      - 'release/**'
+      - 'hotfix/**'
+
+  # Exécution lors d'une Pull Request
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  # Autoriser le lancement manuel
+  workflow_dispatch:
+
+# ------------------------------------------------------------
+# 2. Permissions minimales
+# ------------------------------------------------------------
+
+permissions:
+  contents: read
+
+# Éviter les avertissements de dépréciation du runtime Node.js 20.
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+# Le groupe utilise workflow_ref afin qu'un appel réutilisable ne puisse
+# pas annuler le workflow qui l'a déclenché.
+concurrency:
+  group: security-${{ github.workflow_ref }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# ------------------------------------------------------------
+# 3. Définition des jobs
+# ------------------------------------------------------------
+# Les actions externes sont épinglées par SHA de commit (un tag peut être
+# déplacé vers un autre code). Le commentaire indique la version.
+
+jobs:
+
+  # ==========================================================
+  # JOB 1 : Analyse des dépendances Python
+  # ==========================================================
+
+  dependency-scan:
+
+    name: Python Dependency Scan
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+
+      - name: Install pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+
+      # Recherche des vulnérabilités connues dans les dépendances
+      # de production puis dans les dépendances de test.
+      - name: Audit Python dependencies
+        run: |
+          pip-audit -r backend/requirements.txt
+          pip-audit -r backend/requirements-dev.txt
+
+      - name: Generate dependency scan summary
+        if: success()
+        run: |
+          echo "## Python Dependency Scan - Success" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No known vulnerabilities detected." >> "$GITHUB_STEP_SUMMARY"
+
+  # ==========================================================
+  # JOB 2 : Analyse de sécurité de l'image Docker backend
+  # ==========================================================
+
+  docker-security-scan:
+
+    name: Docker Image Security Scan
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Construire la cible de production, celle qui sera publiée.
+      # --pull : récupérer la dernière image de base disponible
+      # --no-cache : reconstruire toutes les couches de l'image
+      - name: Build backend Docker image
+        run: |
+          docker build --pull --no-cache \
+            --target runtime \
+            -t absences-backend:security-test \
+            ./backend
+
+      - name: Scan backend image with Trivy
+        uses: ./.github/actions/trivy-scan
+        with:
+          image-ref: absences-backend:security-test
+          label: Backend
+          report-prefix: trivy-backend
+
+      - name: Clean Docker image
+        if: always()
+        run: docker image rm absences-backend:security-test || true
+
+  # ============================================================
+  # JOB 3 : Audit des dépendances npm du frontend
+  # ============================================================
+
+  frontend-dependency-scan:
+
+    name: Frontend npm Dependency Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # Le rapport complet est conservé. Les vulnérabilités LOW/MEDIUM
+      # n'échouent pas ce job, mais une erreur réelle de npm audit échoue.
+      - name: Audit npm dependencies
+        id: npm-audit
+        working-directory: frontend
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > ../frontend-npm-audit.json
+          audit_exit=$?
+          set -e
+
+          if ! jq empty ../frontend-npm-audit.json >/dev/null 2>&1; then
+            echo "::error::npm audit n'a pas produit un rapport JSON valide."
+            exit 1
+          fi
+
+          blocking_count=$(jq '(.metadata.vulnerabilities.high // 0) + (.metadata.vulnerabilities.critical // 0)' ../frontend-npm-audit.json)
+          echo "Vulnérabilités npm HIGH/CRITICAL : ${blocking_count}"
+
+          if [[ "${blocking_count}" -gt 0 ]]; then
+            echo "::error::Des vulnérabilités npm HIGH ou CRITICAL ont été détectées."
+            exit 1
+          fi
+
+          # npm audit peut retourner 1 pour LOW/MEDIUM ; elles restent
+          # visibles dans le rapport mais ne sont pas bloquantes ici.
+          if [[ "${audit_exit}" -gt 1 ]]; then
+            echo "::error::Erreur d'exécution de npm audit (code ${audit_exit})."
+            exit "${audit_exit}"
+          fi
+
+      - name: Upload frontend npm audit report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: frontend-npm-audit-${{ github.run_id }}
+          path: frontend-npm-audit.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Generate frontend dependency summary
+        if: always()
+        run: |
+          echo "## Frontend npm Dependency Scan - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- npm audit: ${{ steps.npm-audit.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rapport JSON : artefact frontend-npm-audit-${{ github.run_id }}" >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================================================
+  # JOB 4 : Analyse Trivy de l'image frontend
+  # ============================================================
+
+  frontend-docker-security-scan:
+
+    name: Frontend Docker Image Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build frontend Docker image
+        run: |
+          docker build --pull --no-cache \
+            -t absences-frontend:security-test \
+            ./frontend
+
+      - name: Scan frontend image with Trivy
+        uses: ./.github/actions/trivy-scan
+        with:
+          image-ref: absences-frontend:security-test
+          label: Frontend
+          report-prefix: trivy-frontend
+
+      - name: Clean frontend Docker image
+        if: always()
+        run: docker image rm absences-frontend:security-test || true

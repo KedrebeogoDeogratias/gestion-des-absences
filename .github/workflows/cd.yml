@@ -1,0 +1,180 @@
+# ============================================================
+# Continuous Delivery - Gestion des absences
+# Publication contrôlée des images backend et frontend sur GHCR
+# ============================================================
+
+name: Backend CD
+
+# La publication est volontairement limitée aux branches d'intégration
+# et stable. Les Pull Requests et les branches feature restent couvertes
+# par CI et Security sans publier d'image.
+on:
+  push:
+    branches:
+      - develop
+      - main
+
+# Autorisations minimales au niveau du workflow.
+# Les jobs CI et Security abaissent encore packages à none.
+permissions:
+  contents: read
+  packages: none
+
+# Utiliser le runtime Node.js 24 des actions JavaScript compatibles.
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  IMAGE_NAME: ghcr.io/kedrebeogodeogratias/gestion-des-absences-backend
+  FRONTEND_IMAGE_NAME: ghcr.io/kedrebeogodeogratias/gestion-des-absences-frontend
+
+# Ne pas interrompre une publication déjà engagée sur une branche.
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+
+  # Réutilisation du pipeline de tests existant.
+  ci:
+    name: Réutiliser la CI backend
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      packages: none
+
+  # Réutilisation des contrôles de dépendances et d'image existants.
+  security:
+    name: Réutiliser le scan de sécurité
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      packages: none
+
+  publish:
+    name: Construire, scanner et publier l'image
+    # Ce job ne démarre que si ci et security ont réussi.
+    needs:
+      - ci
+      - security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+
+    # Les actions externes sont épinglées par SHA de commit.
+    steps:
+      # Récupérer exactement le commit validé par les jobs précédents.
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Produire les tags et les labels OCI de manière reproductible.
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ github.sha }}
+            type=raw,value=${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.title=Gestion des absences backend
+            org.opencontainers.image.description=API FastAPI de gestion des absences
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      # Construire l'image finale avec une base actualisée et sans cache.
+      # L'option load rend cette même image disponible pour Trivy localement.
+      - name: Build exact release image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          target: runtime
+          pull: true
+          no-cache: true
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Extract frontend Docker metadata
+        id: frontend-meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.FRONTEND_IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ github.sha }}
+            type=raw,value=${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.title=Gestion des absences frontend
+            org.opencontainers.image.description=Interface React/Vite de gestion des absences
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      # L'image chargée localement est celle qui sera scannée puis publiée.
+      - name: Build exact frontend release image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          pull: true
+          no-cache: true
+          load: true
+          tags: ${{ steps.frontend-meta.outputs.tags }}
+          labels: ${{ steps.frontend-meta.outputs.labels }}
+
+      # Scanner exactement les images qui seront publiées.
+      - name: Scan backend release image
+        uses: ./.github/actions/trivy-scan
+        with:
+          image-ref: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          label: Backend release
+          report-prefix: trivy-cd-backend
+
+      # Scanner aussi le frontend si le scan backend échoue,
+      # pour avoir tous les rapports en une seule exécution.
+      - name: Scan frontend release image
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/trivy-scan
+        with:
+          image-ref: ${{ env.FRONTEND_IMAGE_NAME }}:${{ github.sha }}
+          label: Frontend release
+          report-prefix: trivy-cd-frontend
+
+      # Les étapes suivantes n'ont pas de condition "if" : elles ne
+      # s'exécutent que si toutes les étapes précédentes ont réussi.
+      - name: Log in to GitHub Container Registry
+        id: ghcr-login
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Publier directement les tags de l'image déjà construite et scannée.
+      # Aucun rebuild n'est effectué entre le scan et la publication.
+      - name: Push release images to GHCR
+        id: push-image
+        run: |
+          docker push "${IMAGE_NAME}:${GITHUB_SHA}"
+          docker push "${IMAGE_NAME}:${GITHUB_REF_NAME}"
+          docker push "${FRONTEND_IMAGE_NAME}:${GITHUB_SHA}"
+          docker push "${FRONTEND_IMAGE_NAME}:${GITHUB_REF_NAME}"
+
+      - name: Generate CD summary
+        if: always()
+        run: |
+          echo "## CD - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: \`${GITHUB_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch tag: \`${GITHUB_REF_NAME}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Authentification GHCR: ${{ steps.ghcr-login.outcome || 'non exécutée' }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Publication GHCR: ${{ steps.push-image.outcome || 'non exécutée' }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Nettoyer les tags locaux même si une étape précédente échoue.
+      - name: Clean local Docker images
+        if: always()
+        run: |
+          docker image rm \
+            "${IMAGE_NAME}:${GITHUB_SHA}" \
+            "${IMAGE_NAME}:${GITHUB_REF_NAME}" \
+            "${FRONTEND_IMAGE_NAME}:${GITHUB_SHA}" \
+            "${FRONTEND_IMAGE_NAME}:${GITHUB_REF_NAME}" || true

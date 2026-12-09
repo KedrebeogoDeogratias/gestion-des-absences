@@ -1,0 +1,166 @@
+# ============================================================
+# Git Flow Guard - Gestion des absences
+# Vérification des règles de gestion des branches
+# ============================================================
+
+name: Git Flow Guard
+
+# ------------------------------------------------------------
+# 1. Déclenchement du workflow
+# ------------------------------------------------------------
+
+# Exécuter le contrôle lors d'une Pull Request
+# vers les branches develop ou main
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+# ------------------------------------------------------------
+# 2. Permissions de sécurité
+# ------------------------------------------------------------
+
+# Le workflow n'a pas besoin de modifier le dépôt
+
+permissions:
+  contents: read
+
+# ------------------------------------------------------------
+# 3. Définition du job
+# ------------------------------------------------------------
+
+jobs:
+
+  flow-guard:
+
+    name: Validate Git Flow
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 5
+
+    steps:
+
+      # ======================================================
+      # ETAPE 1 : Affichage des informations de la Pull Request
+      # ======================================================
+
+      - name: Display branch information
+
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          TARGET_BRANCH: ${{ github.base_ref }}
+
+        run: |
+          echo "Source branch: $SOURCE_BRANCH"
+          echo "Target branch: $TARGET_BRANCH"
+
+      # ======================================================
+      # ETAPE 2 : Vérification des règles Git Flow
+      # ======================================================
+
+      - name: Validate branch strategy
+
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          TARGET_BRANCH: ${{ github.base_ref }}
+
+        run: |
+
+          # Règle 1 :
+          # develop accepte les branches feature, release et hotfix,
+          # ainsi que main pour la synchronisation après une release
+
+          if [[ "$TARGET_BRANCH" == "develop" ]]; then
+
+            if [[ "$SOURCE_BRANCH" == feature/* ]]; then
+
+              echo "SUCCESS: Feature branch can merge into develop."
+
+            elif [[ "$SOURCE_BRANCH" == release/* ]]; then
+
+              echo "SUCCESS: Release branch can merge into develop."
+
+            elif [[ "$SOURCE_BRANCH" == hotfix/* ]]; then
+
+              echo "SUCCESS: Hotfix branch can merge into develop."
+
+            elif [[ "$SOURCE_BRANCH" == "main" ]]; then
+
+              echo "SUCCESS: Main branch can be synchronized into develop."
+
+            else
+
+              echo "::error::Only feature/*, release/*, hotfix/* or main can merge into develop."
+              exit 1
+
+            fi
+
+          # Règle 2 :
+          # main accepte uniquement develop, les branches release
+          # et les branches hotfix
+
+          elif [[ "$TARGET_BRANCH" == "main" ]]; then
+
+            if [[ "$SOURCE_BRANCH" == "develop" ]]; then
+
+              echo "SUCCESS: Develop branch can merge into main."
+
+            elif [[ "$SOURCE_BRANCH" == release/* ]]; then
+
+              echo "SUCCESS: Release branch can merge into main."
+
+            elif [[ "$SOURCE_BRANCH" == hotfix/* ]]; then
+
+              echo "SUCCESS: Hotfix branch can merge into main."
+
+            else
+
+              echo "::error::Only develop, release/* or hotfix/* can merge into main."
+              exit 1
+
+            fi
+
+          # Règle 3 :
+          # Toute autre branche cible est refusée par sécurité
+
+          else
+
+            echo "::error::Unsupported target branch: $TARGET_BRANCH"
+            exit 1
+
+          fi
+
+      # ======================================================
+      # ETAPE 3 : Génération du rapport en cas de succès
+      # ======================================================
+
+      - name: Generate success summary
+
+        if: success()
+
+        run: |
+          echo "## Git Flow Guard - Success" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch strategy: Valid" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Pull Request respects Git Flow rules." >> "$GITHUB_STEP_SUMMARY"
+
+      # ======================================================
+      # ETAPE 4 : Génération du rapport en cas d'échec
+      # ======================================================
+
+      - name: Generate failure summary
+
+        if: failure()
+
+        run: |
+          echo "## Git Flow Guard - Failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch strategy: Invalid" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Please respect the Git Flow rules." >> "$GITHUB_STEP_SUMMARY"
