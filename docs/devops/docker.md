@@ -2,9 +2,25 @@
 
 ## Backend
 
-`backend/Dockerfile` utilise `python:3.12-slim`, installe les mises à jour
-système Debian, copie `requirements.txt`, installe les dépendances Python puis
-copie le code FastAPI. Le serveur démarre avec Uvicorn sur `0.0.0.0:8000`.
+`backend/Dockerfile` utilise `python:3.12-alpine`, installe les mises à jour
+système Alpine, crée un utilisateur non-root `app` (UID 10001), installe les
+dépendances Python puis copie le code FastAPI. Le serveur démarre avec Uvicorn
+sur `0.0.0.0:8000`.
+
+Le Dockerfile a deux cibles :
+
+- `runtime` (par défaut) : image de production, sans outils de test ;
+- `test` : ajoute `requirements-dev.txt` (`pytest`, `httpx`). La CI l'utilise
+  pour lancer les tests dans le conteneur.
+
+Compose choisit la cible avec la variable `BACKEND_TARGET` (`runtime` si elle
+n'est pas définie) :
+
+```powershell
+$env:BACKEND_TARGET = "test"
+docker compose up -d --build
+docker compose exec backend pytest
+```
 
 `backend/.dockerignore` exclut les environnements virtuels, caches Python,
 fichiers `.env`, artefacts de tests et fichiers Git.

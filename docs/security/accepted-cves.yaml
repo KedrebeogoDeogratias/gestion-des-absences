@@ -1,0 +1,26 @@
+# ============================================================
+# CVE acceptées (risques résiduels)
+# ============================================================
+#
+# Une CVE listée ici ne bloque plus le pipeline, jusqu'à sa date
+# d'expiration. Elle reste visible dans le rapport Trivy complet.
+#
+# N'ajouter une CVE que si :
+#   - aucun correctif n'existe (ou il ne peut pas être appliqué) ;
+#   - l'équipe a vérifié qu'elle n'est pas exploitable dans ce projet ;
+#   - la décision a été validée en revue de Pull Request.
+#
+# Format (une entrée par CVE) :
+#
+# vulnerabilities:
+#   - id: CVE-2025-12345
+#     statement: >-
+#       Paquet util-linux non utilisé par l'API. Aucun correctif Alpine.
+#       Responsable : <nom>.
+#     expired_at: 2027-03-01
+#
+# Après expired_at, la CVE redevient bloquante pour main :
+# il faut la réévaluer avant de prolonger la date.
+# Voir docs/security/trivy-high-unfixed.md pour la procédure.
+
+vulnerabilities: []

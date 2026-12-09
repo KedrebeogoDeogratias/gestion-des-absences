@@ -1,0 +1,153 @@
+# ============================================================
+# Action réutilisable : scan Trivy d'une image Docker
+# Utilisée par security.yml et cd.yml (backend et frontend).
+# ============================================================
+#
+# Politique appliquée :
+#   - CRITICAL (avec ou sans correctif) : bloquante partout ;
+#   - HIGH avec correctif               : bloquante partout ;
+#   - HIGH sans correctif               : avertissement sur feature/develop,
+#                                          bloquante pour main.
+# Une CVE listée dans le fichier des CVE acceptées (avec justification et
+# date d'expiration) ne bloque plus, jusqu'à sa date d'expiration.
+
+name: Trivy image scan
+description: Scanne une image Docker avec Trivy et applique la politique de sécurité du projet.
+
+inputs:
+  image-ref:
+    description: Image Docker déjà construite localement à scanner.
+    required: true
+  label:
+    description: Nom affiché dans les messages et le résumé (ex. Backend).
+    required: true
+  report-prefix:
+    description: Préfixe des rapports JSON produits (ex. trivy-backend).
+    required: true
+  accepted-cves-file:
+    description: Fichier YAML des CVE acceptées.
+    required: false
+    default: docs/security/accepted-cves.yaml
+
+runs:
+  using: composite
+  steps:
+
+    # Rapport complet sans aucune exception : il garde la trace de toutes
+    # les vulnérabilités, y compris celles qui ont été acceptées.
+    - name: Generate complete Trivy report
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image-ref }}
+        format: json
+        output: ${{ inputs.report-prefix }}-full.json
+        vuln-type: os,library
+        severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+        exit-code: '0'
+
+    # Rapport utilisé pour décider : HIGH et CRITICAL uniquement,
+    # sans les CVE acceptées.
+    - name: Generate policy Trivy report
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image-ref }}
+        format: json
+        output: ${{ inputs.report-prefix }}-policy.json
+        vuln-type: os,library
+        severity: HIGH,CRITICAL
+        trivyignores: ${{ inputs.accepted-cves-file }}
+        exit-code: '0'
+        skip-setup-trivy: true
+
+    # Conserver les rapports même si la politique échoue ensuite.
+    - name: Upload Trivy reports
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      with:
+        name: ${{ inputs.report-prefix }}-${{ github.run_id }}
+        path: |
+          ${{ inputs.report-prefix }}-full.json
+          ${{ inputs.report-prefix }}-policy.json
+        if-no-files-found: warn
+        retention-days: 30
+
+    - name: Apply security policy
+      shell: bash
+      env:
+        LABEL: ${{ inputs.label }}
+        FULL_REPORT: ${{ inputs.report-prefix }}-full.json
+        POLICY_REPORT: ${{ inputs.report-prefix }}-policy.json
+        ACCEPTED_FILE: ${{ inputs.accepted-cves-file }}
+        ARTIFACT_NAME: ${{ inputs.report-prefix }}-${{ github.run_id }}
+      run: |
+        set -euo pipefail
+
+        for report in "$FULL_REPORT" "$POLICY_REPORT"; do
+          if [[ ! -s "$report" ]]; then
+            echo "::error::$LABEL : le rapport $report est absent ou vide."
+            exit 1
+          fi
+        done
+
+        CRITICAL='select(.Severity == "CRITICAL")'
+        HIGH_FIXED='select(.Severity == "HIGH" and ((.FixedVersion // "") != ""))'
+        HIGH_UNFIXED='select(.Severity == "HIGH" and ((.FixedVersion // "") == ""))'
+
+        count() {
+          jq "[.Results[]?.Vulnerabilities[]? | $1] | length" "$POLICY_REPORT"
+        }
+
+        # Affiche une ligne par CVE pour savoir quoi corriger.
+        LINE='"  - \(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) -> \(if (.FixedVersion // "") == "" then "aucun correctif" else .FixedVersion end)"'
+        list() {
+          jq -r "[.Results[]?.Vulnerabilities[]? | $1] | unique_by(.VulnerabilityID + .PkgName)[] | $LINE" "$POLICY_REPORT"
+        }
+
+        total=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$FULL_REPORT")
+        critical=$(count "$CRITICAL")
+        high_fixed=$(count "$HIGH_FIXED")
+        high_unfixed=$(count "$HIGH_UNFIXED")
+        target_branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
+        failed=0
+
+        echo "$LABEL - branche cible : $target_branch"
+        echo "Vulnérabilités (tous niveaux, rapport complet) : $total"
+        echo "CRITICAL : $critical | HIGH avec correctif : $high_fixed | HIGH sans correctif : $high_unfixed (hors CVE acceptées)"
+
+        if [[ "$critical" -gt 0 ]]; then
+          echo "::error::$LABEL : $critical CRITICAL détectée(s)."
+          list "$CRITICAL"
+          failed=1
+        fi
+
+        if [[ "$high_fixed" -gt 0 ]]; then
+          echo "::error::$LABEL : $high_fixed HIGH avec correctif disponible. Mettre à jour l'image ou les dépendances."
+          list "$HIGH_FIXED"
+          failed=1
+        fi
+
+        if [[ "$high_unfixed" -gt 0 ]]; then
+          if [[ "$target_branch" == "main" ]]; then
+            echo "::error::$LABEL : $high_unfixed HIGH sans correctif non acceptée(s) pour main. Les corriger ou les ajouter dans $ACCEPTED_FILE."
+            failed=1
+          else
+            echo "::warning::$LABEL : $high_unfixed HIGH sans correctif, tolérée(s) sur $target_branch mais bloquante(s) pour main."
+          fi
+          list "$HIGH_UNFIXED"
+        fi
+
+        {
+          echo "## Trivy - $LABEL"
+          echo "| Contrôle | Nombre |"
+          echo "|---|---|"
+          echo "| Vulnérabilités tous niveaux | $total |"
+          echo "| CRITICAL | $critical |"
+          echo "| HIGH avec correctif | $high_fixed |"
+          echo "| HIGH sans correctif non acceptées | $high_unfixed |"
+          echo ""
+          echo "Branche cible : \`$target_branch\` - rapports : artefact \`$ARTIFACT_NAME\`"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        exit "$failed"
