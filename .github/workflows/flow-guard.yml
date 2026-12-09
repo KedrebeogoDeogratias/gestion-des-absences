@@ -76,7 +76,8 @@ jobs:
         run: |
 
           # Règle 1 :
-          # Les branches feature doivent passer par develop
+          # develop accepte les branches feature, release et hotfix,
+          # ainsi que main pour la synchronisation après une release
 
           if [[ "$TARGET_BRANCH" == "develop" ]]; then
 
@@ -84,15 +85,28 @@ jobs:
 
               echo "SUCCESS: Feature branch can merge into develop."
 
+            elif [[ "$SOURCE_BRANCH" == release/* ]]; then
+
+              echo "SUCCESS: Release branch can merge into develop."
+
+            elif [[ "$SOURCE_BRANCH" == hotfix/* ]]; then
+
+              echo "SUCCESS: Hotfix branch can merge into develop."
+
+            elif [[ "$SOURCE_BRANCH" == "main" ]]; then
+
+              echo "SUCCESS: Main branch can be synchronized into develop."
+
             else
 
-              echo "::error::Only feature branches can merge into develop."
+              echo "::error::Only feature/*, release/*, hotfix/* or main can merge into develop."
               exit 1
 
             fi
 
           # Règle 2 :
-          # Seule develop peut être intégrée dans main
+          # main accepte uniquement develop, les branches release
+          # et les branches hotfix
 
           elif [[ "$TARGET_BRANCH" == "main" ]]; then
 
@@ -100,12 +114,28 @@ jobs:
 
               echo "SUCCESS: Develop branch can merge into main."
 
+            elif [[ "$SOURCE_BRANCH" == release/* ]]; then
+
+              echo "SUCCESS: Release branch can merge into main."
+
+            elif [[ "$SOURCE_BRANCH" == hotfix/* ]]; then
+
+              echo "SUCCESS: Hotfix branch can merge into main."
+
             else
 
-              echo "::error::Only develop can merge into main."
+              echo "::error::Only develop, release/* or hotfix/* can merge into main."
               exit 1
 
             fi
+
+          # Règle 3 :
+          # Toute autre branche cible est refusée par sécurité
+
+          else
+
+            echo "::error::Unsupported target branch: $TARGET_BRANCH"
+            exit 1
 
           fi
 
@@ -124,8 +154,7 @@ jobs:
 
       # ======================================================
       # ETAPE 4 : Génération du rapport en cas d'échec
-      # ====================================================
-
+      # ======================================================
 
       - name: Generate failure summary
 
