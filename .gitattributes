@@ -1,0 +1,7 @@
+# Les scripts et fichiers destinés au serveur Linux doivent garder des fins de
+# ligne LF. Un script en CRLF échoue sur le VPS avec « bad interpreter ».
+*.sh text eol=lf
+*.yml text eol=lf
+Dockerfile text eol=lf
+.env.example text eol=lf
+.env.prod.example text eol=lf
