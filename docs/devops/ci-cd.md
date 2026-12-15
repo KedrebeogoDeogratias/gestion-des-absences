@@ -12,6 +12,8 @@ flowchart TD
     D --> RC["cd.yml réutilise CI + Security"]
     RC --> B["Build + scan images exactes"]
     B --> GHCR["Publication backend + frontend sur GHCR"]
+    GHCR --> DEP["Deploiement VPS\nsi la branche est main"]
+    DEP --> HC["Controle /api/health"]
 ```
 
 ## `ci.yml` — intégration continue
@@ -62,7 +64,7 @@ rapport complet et un rapport de contrôle, les archive comme artefact, puis
 applique la politique décrite dans [security.md](security.md). Les erreurs
 réelles d'exécution des scanners restent bloquantes.
 
-## `cd.yml` — livraison continue
+## `cd.yml` — livraison et déploiement continus
 
 Le workflow est déclenché uniquement par un push sur `develop` ou `main`.
 Il réutilise `ci.yml` et `security.yml`, puis le job `publish` attend leur
@@ -75,6 +77,23 @@ avec `.github/actions/trivy-scan`, s'authentifie avec `GITHUB_TOKEN`, puis
 pousse directement les tags SHA et branche. Le login et le push ne s'exécutent
 que si toutes les étapes précédentes ont réussi. Aucun rebuild n'est exécuté
 entre le scan et le push.
+
+### Job `deploy` — déploiement sur le VPS
+
+Le job `deploy` suit `publish` et ne s'exécute que si la référence est
+`refs/heads/main` : `develop` publie ses images mais ne touche pas à la
+production. Une concurrence `deploy-production` sans annulation garantit qu'un
+seul déploiement tourne à la fois.
+
+Le job installe la clé SSH et le `known_hosts` fournis par les secrets, copie
+`docker-compose.prod.yml` et `scripts/deploy.sh` sur le serveur, puis exécute
+`deploy.sh` avec le SHA du commit. Le serveur ne reconstruit rien : il
+télécharge l'image déjà construite et scannée. Le contrôle final appelle
+`/api/health` depuis le runner, donc depuis Internet, ce qui valide aussi le
+pare-feu et la publication du port 80. La clé privée est supprimée du runner
+en fin de job.
+
+Détails et procédure de retour arrière : [deploiement-vps.md](deploiement-vps.md).
 
 ## `flow-guard.yml`
 
