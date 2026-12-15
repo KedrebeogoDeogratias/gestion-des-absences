@@ -22,30 +22,43 @@ Le job `publish` utilise `docker/login-action` sur `ghcr.io` avec
 Avant le login et le push, les images exactes sont construites avec `load: true`
 et scannées par Trivy. Les mêmes tags locaux sont ensuite poussés sans rebuild.
 
-## Procédure de rollback proposée
+## Procédure de rollback
 
-La procédure reste à tester sur un environnement dédié :
+Le déploiement épingle le SHA du commit (`IMAGE_TAG`), donc chaque version mise
+en ligne reste identifiable et retéléchargeable. Le retour arrière réutilise le
+script de déploiement :
 
-1. Identifier le SHA ou le digest de la dernière image connue comme saine.
-2. Vérifier la compatibilité entre les versions frontend/backend.
-3. Récupérer explicitement les deux images correspondantes :
+```bash
+ssh deploy@169.58.238.239
+cd /opt/absences
+grep IMAGE_TAG .env             # quelle version tourne actuellement ?
+./deploy.sh <SHA-precedent>     # SHA lisible dans l'historique du workflow CD
+```
 
-   ```powershell
-   docker pull ghcr.io/kedrebeogodeogratias/gestion-des-absences-backend:<SHA>
-   docker pull ghcr.io/kedrebeogodeogratias/gestion-des-absences-frontend:<SHA>
-   ```
+Le script réécrit `IMAGE_TAG`, retélécharge les deux images correspondantes,
+relance les conteneurs et vérifie `/api/health` : si l'ancienne version ne
+répond pas non plus, la commande échoue et affiche les derniers logs.
 
-4. Déployer ces références dans l'environnement cible au lieu des tags
-   mutables `develop` ou `main`.
-5. Vérifier `/health`, `/api/health`, les migrations et la compatibilité avec
-   PostgreSQL.
-6. Documenter l'incident et la décision de retour arrière.
+Comme le backend et le frontend portent le même SHA, leur compatibilité est
+garantie : il n'y a pas de combinaison hasardeuse à vérifier.
 
-Le rollback des images ne restaure pas automatiquement les données PostgreSQL.
-Toute évolution de schéma doit donc être compatible avec la procédure de
-retour arrière ou disposer d'une sauvegarde validée.
+Après un retour arrière, documenter l'incident et la décision : c'est une
+donnée à présenter à la soutenance.
 
-## Limite actuelle
+## Ce que le rollback ne restaure pas
 
-Le projet réalise une Continuous Delivery : il publie les images sur GHCR. Il
-n'exécute pas encore de Continuous Deployment vers un serveur distant validé.
+Le retour arrière des images ne restaure pas les données PostgreSQL. Les tables
+sont créées au démarrage par `create_tables()` : une évolution de schéma doit
+donc rester compatible avec la version précédente, ou disposer d'une
+sauvegarde validée.
+
+Il n'existe à ce jour **aucune sauvegarde automatique** de la base. Le volume
+`postgres_data` survit aux déploiements et aux redémarrages, mais pas à une
+suppression du volume ni à une perte du serveur. La mise en place de
+`pg_dump` par cron est prévue après la version 1.1.0.
+
+## Déploiement
+
+Le projet ne s'arrête plus à la livraison : un merge dans `main` déclenche le
+déploiement automatique sur le VPS, détaillé dans
+[deploiement-vps.md](deploiement-vps.md).

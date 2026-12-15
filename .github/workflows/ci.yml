@@ -3,7 +3,7 @@
 # Projet DevOps - Backend FastAPI et PostgreSQL
 # ============================================================
 
-name: Backend CI
+name: CI
 
 # ------------------------------------------------------------
 # 1. Déclenchement du pipeline
@@ -108,6 +108,14 @@ jobs:
 
       - name: Validate Docker Compose
         run: docker compose config --quiet
+
+      # Le compose de production n'est jamais lancé par la CI, mais une faute
+      # de frappe dedans ne doit pas être découverte au moment du déploiement.
+      - name: Validate production Docker Compose
+        env:
+          IMAGE_TAG: ci
+          CORS_ORIGINS: http://localhost
+        run: docker compose -f docker-compose.prod.yml config --quiet
 
       # ======================================================
       # ÉTAPE 4 : Construction de l'image Docker
