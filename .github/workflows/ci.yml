@@ -3,7 +3,7 @@
 # Projet DevOps - Backend FastAPI et PostgreSQL
 # ============================================================
 
-name: Backend CI
+name: CI
 
 # ------------------------------------------------------------
 # 1. Déclenchement du pipeline
@@ -13,12 +13,13 @@ on:
   # Permet à cd.yml de réutiliser ce pipeline sans dupliquer les contrôles.
   workflow_call:
 
-  # Exécution automatique après chaque push
+  # Les push sur main et develop ne sont pas listés ici : cd.yml appelle
+  # déjà ce workflow sur ces branches, ce qui évite de le lancer deux fois.
   push:
     branches:
-      - main
-      - develop
       - 'feature/**'
+      - 'release/**'
+      - 'hotfix/**'
 
   # Vérification du code avant intégration
   pull_request:
@@ -75,6 +76,8 @@ jobs:
       POSTGRES_PASSWORD: ci_test_password
       JWT_SECRET_KEY: ci-test-key-only-not-for-production-2026
       SEED_PASSWORD: DemoTest2026
+      # Construire la cible "test" du Dockerfile, qui contient pytest.
+      BACKEND_TARGET: test
 
     steps:
 
@@ -83,7 +86,7 @@ jobs:
       # ======================================================
 
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
@@ -105,6 +108,14 @@ jobs:
 
       - name: Validate Docker Compose
         run: docker compose config --quiet
+
+      # Le compose de production n'est jamais lancé par la CI, mais une faute
+      # de frappe dedans ne doit pas être découverte au moment du déploiement.
+      - name: Validate production Docker Compose
+        env:
+          IMAGE_TAG: ci
+          CORS_ORIGINS: http://localhost
+        run: docker compose -f docker-compose.prod.yml config --quiet
 
       # ======================================================
       # ÉTAPE 4 : Construction de l'image Docker
@@ -277,14 +288,14 @@ jobs:
     steps:
 
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
       # Node 24 est compatible avec Vite 8 et permet un environnement
       # identique à celui utilisé par le Dockerfile frontend.
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '24'
           cache: npm
@@ -308,6 +319,7 @@ jobs:
 
       # Construire le backend requis par le smoke test du reverse proxy
       # et le frontend dans le même environnement Compose.
+      # Le backend utilise ici la cible "runtime", celle de production.
       - name: Build frontend integration services
         id: frontend-docker-build
         run: docker compose --profile frontend build backend frontend

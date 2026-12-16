@@ -69,5 +69,8 @@ captures existantes.
 - vérifier effectivement les protections lors d'une nouvelle Pull Request ;
 - valider la politique stricte sur `main` ;
 - faire revoir les risques résiduels par l'équipe ;
-- tester le rollback ;
-- choisir et valider un serveur distant si un déploiement est demandé.
+- tester le rollback sur le VPS (`./deploy.sh <SHA precedent>`) ;
+- relever les métriques de la soutenance : nombre de déploiements réussis,
+  durée de la CI, pannes rencontrées ;
+- mettre en place les sauvegardes `pg_dump` et tester une restauration ;
+- ajouter un nom de domaine et HTTPS.

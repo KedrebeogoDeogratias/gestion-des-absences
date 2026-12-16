@@ -4,9 +4,9 @@
 
 ### `pip-audit`
 
-`pip-audit` analyse les dépendances Python déclarées dans
-`backend/requirements.txt`. Une erreur d'audit ou une vulnérabilité détectée
-fait échouer le job Python.
+`pip-audit` analyse les dépendances Python de production
+(`backend/requirements.txt`) et de test (`backend/requirements-dev.txt`). Une
+erreur d'audit ou une vulnérabilité détectée fait échouer le job Python.
 
 ### `npm audit`
 
@@ -18,15 +18,22 @@ reste bloquant.
 ### Trivy
 
 Trivy analyse les systèmes et bibliothèques présents dans les images Docker.
-Chaque job produit un rapport complet JSON et des rapports ciblés :
+Tous les scans passent par une seule action réutilisable,
+`.github/actions/trivy-scan`, qui produit deux rapports :
+
+- `*-full.json` : rapport complet, tous niveaux, sans aucune exception ;
+- `*-policy.json` : HIGH et CRITICAL, sans les CVE acceptées. C'est lui qui
+  décide si le job échoue.
+
+Règles appliquées :
 
 - HIGH avec correctif : bloquantes ;
 - CRITICAL, corrigées ou non : bloquantes ;
-- HIGH sans correctif : avertissement sur `feature/*` et `develop`, décision
-  stricte sur `main`.
+- HIGH sans correctif : avertissement sur `feature/*` et `develop`, bloquantes
+  pour `main` sauf si elles sont acceptées une par une.
 
 Les rapports sont conservés comme artefacts GitHub Actions, même lorsqu'un
-contrôle échoue. Aucune CVE n'est ignorée par une règle automatique.
+contrôle échoue.
 
 ## Gravité et gestion des risques
 
@@ -34,17 +41,27 @@ Les niveaux Trivy vont de `UNKNOWN` à `CRITICAL`. Le champ `FixedVersion`
 permet de distinguer une vulnérabilité pour laquelle un correctif est
 disponible.
 
-Le registre [trivy-high-unfixed.md](../security/trivy-high-unfixed.md) reste en
-`PENDING_ACCEPTANCE` tant qu'une validation réelle de l'équipe n'a pas eu lieu.
-Il ne contient aucun responsable, justification ou date inventés.
+Les CVE acceptées sont listées dans
+[accepted-cves.yaml](../security/accepted-cves.yaml), chacune avec une
+justification et une date d'expiration. La procédure est décrite dans
+[trivy-high-unfixed.md](../security/trivy-high-unfixed.md).
+
+## Chaîne d'approvisionnement
+
+Les actions GitHub externes sont épinglées par SHA de commit et non par tag,
+car un tag peut être déplacé vers un autre code. Le commentaire placé après le
+SHA indique la version correspondante.
 
 ## Problèmes rencontrés et corrections
 
 ### Backend
 
-Les premiers scans avaient révélé des HIGH dans les paquets système Debian.
-Le Dockerfile backend met à jour les paquets système. Un scan précédent a
-ensuite identifié 53 HIGH sans correctif, documentées comme risques résiduels.
+Les premiers scans avaient révélé des HIGH dans les paquets système Debian de
+`python:3.12-slim`. Malgré `apt-get upgrade`, 47 HIGH sans correctif restaient
+et bloquaient la release vers `main`. L'image a migré vers
+`python:3.12-alpine`, qui contient beaucoup moins de paquets système, et
+s'exécute désormais avec un utilisateur non-root. Les outils de test (`pytest`,
+`httpx`) ne sont plus présents dans l'image de production.
 
 ### Frontend
 

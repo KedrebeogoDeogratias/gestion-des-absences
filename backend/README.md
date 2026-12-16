@@ -8,7 +8,7 @@ API FastAPI décrite dans [docs/api.md](../docs/api.md).
 cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows : .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # dépendances de l'API + outils de test
 cp .env.example .env             # puis adapter DATABASE_URL et JWT_SECRET_KEY
 uvicorn app.main:app --reload
 ```

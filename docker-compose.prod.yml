@@ -1,0 +1,64 @@
+# ============================================================
+# Compose de production - Gestion des absences
+#
+# Ce fichier est copié sur le VPS par le job "deploy" de cd.yml, sous le nom
+# /opt/absences/docker-compose.yml. Il ne construit aucune image : il déploie
+# celles que la CI a construites, scannées avec Trivy puis publiées sur GHCR.
+#
+# Les variables viennent de /opt/absences/.env, qui n'existe que sur le VPS.
+# IMAGE_TAG contient le SHA du commit déployé : on sait toujours quelle version
+# tourne, et un retour arrière consiste à redéployer un SHA précédent.
+#
+# Usage sur le VPS :  ./deploy.sh <sha>
+# ============================================================
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: absences
+      POSTGRES_USER: absences
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Variable obligatoire}
+    volumes:
+      # Volume nommé : les données survivent à chaque déploiement.
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U absences -d absences"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ghcr.io/kedrebeogodeogratias/gestion-des-absences-backend:${IMAGE_TAG:?Variable obligatoire}
+    restart: unless-stopped
+    # Aucun "ports:" : le backend n'est joignable que par le réseau Docker,
+    # à travers Nginx. Le port 8000 n'est donc pas exposé sur Internet.
+    environment:
+      DATABASE_URL: "postgresql+psycopg://absences:${POSTGRES_PASSWORD}@db:5432/absences"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Variable obligatoire}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Variable obligatoire}
+      ACCESS_TOKEN_EXPIRE_MINUTES: 480
+      SEED_PASSWORD: ${SEED_PASSWORD:?Variable obligatoire}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    image: ghcr.io/kedrebeogodeogratias/gestion-des-absences-frontend:${IMAGE_TAG:?Variable obligatoire}
+    restart: unless-stopped
+    # Seul service publié : le port 80 autorisé par UFW vers le Nginx non-root,
+    # qui écoute sur 8080 dans le conteneur.
+    ports:
+      - "80:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

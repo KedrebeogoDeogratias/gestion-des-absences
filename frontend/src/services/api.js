@@ -1,8 +1,10 @@
 import axios from 'axios'
 import { clearSession } from '../lib/auth'
 
+// En production, Nginx relaie /api/* vers le backend.
+// VITE_API_URL permet de définir une autre URL si nécessaire.
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: import.meta.env.VITE_API_URL ?? '/api',
   headers: {
     'Content-Type': 'application/json',
   },
