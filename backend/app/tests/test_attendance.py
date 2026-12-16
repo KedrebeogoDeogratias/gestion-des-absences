@@ -3,7 +3,10 @@ import datetime
 import pytest
 
 from app.models import Attendance, AttendanceStatus, Course, CourseSession, Enrollment, Role
+from app.core.time import today_in_application_timezone
 from app.tests.conftest import auth_headers
+
+TODAY = today_in_application_timezone()
 
 
 @pytest.fixture
@@ -26,7 +29,7 @@ def session(db, people):
     db.add(course)
     db.commit()
     course_session = CourseSession(
-        course_id=course.id, date=datetime.date(2026, 11, 23), start_time=datetime.time(9), end_time=datetime.time(12)
+        course_id=course.id, date=TODAY, start_time=datetime.time(9), end_time=datetime.time(12)
     )
     db.add(course_session)
     db.add_all(Enrollment(course_id=course.id, student_id=people[name].id) for name in ("ines", "hugo", "zoe"))
@@ -177,6 +180,54 @@ def test_save_attendance_on_unknown_session(client, people):
     response = client.put("/sessions/999/attendance", json={"records": []}, headers=auth_headers(people["admin"]))
 
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "session_date, message",
+    [
+        (
+            TODAY - datetime.timedelta(days=1),
+            "Impossible de faire l'appel : la date sélectionnée est déjà passée.",
+        ),
+        (
+            TODAY + datetime.timedelta(days=1),
+            "Impossible de faire l'appel avant la date prévue pour cette séance.",
+        ),
+    ],
+)
+def test_attendance_is_restricted_to_the_session_date(
+    client, db, people, session, session_date, message
+):
+    session.date = session_date
+    db.commit()
+    headers = auth_headers(people["sophie"])
+
+    read_response = client.get(url(session), headers=headers)
+    save_response = client.put(url(session), json=full_call(people), headers=headers)
+    delete_response = client.delete(url(session), headers=headers)
+
+    assert save_response.status_code == 403
+    assert save_response.json()["detail"] == message
+    assert db.query(Attendance).count() == 0
+    if session_date < TODAY:
+        assert read_response.status_code == 403
+        assert delete_response.status_code == 403
+    else:
+        assert read_response.status_code == 403
+        assert read_response.json()["detail"] == message
+        assert delete_response.status_code == 403
+
+
+def test_past_attendance_history_remains_readable(client, db, people, session):
+    session.date = TODAY - datetime.timedelta(days=1)
+    db.add(Attendance(session_id=session.id, student_id=people["ines"].id, status=AttendanceStatus.present))
+    db.commit()
+
+    response = client.get(url(session), headers=auth_headers(people["sophie"]))
+
+    assert response.status_code == 200
+    assert response.json()["session"]["attendance_done"] is True
+    assert client.put(url(session), json=full_call(people), headers=auth_headers(people["sophie"])).status_code == 403
 
 
 def test_unenrolled_student_history_is_kept(client, db, people, session):

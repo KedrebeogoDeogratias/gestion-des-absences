@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 from app.models import Role
 
@@ -38,6 +38,13 @@ class UserCreate(BaseModel):
     password: Password
     role: Role
 
+    @field_validator("role")
+    @classmethod
+    def reject_legacy_demo_role(cls, role: Role) -> Role:
+        if role == Role.demo:
+            raise ValueError("Le rôle demo n'est plus disponible")
+        return role
+
 
 class UserUpdate(BaseModel):
     """Every field is optional: only the fields sent are changed."""
@@ -48,3 +55,10 @@ class UserUpdate(BaseModel):
     email: Email | None = None
     password: Password | None = None
     role: Role | None = None
+
+    @field_validator("role")
+    @classmethod
+    def reject_legacy_demo_role(cls, role: Role | None) -> Role | None:
+        if role == Role.demo:
+            raise ValueError("Le rôle demo n'est plus disponible")
+        return role

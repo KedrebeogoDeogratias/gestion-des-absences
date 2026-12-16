@@ -123,6 +123,19 @@ def test_create_user_with_missing_field(client, admin_headers):
     assert response.status_code == 422
 
 
+def test_legacy_demo_role_cannot_be_created_or_assigned(client, create_user, admin_headers):
+    response = client.post(
+        "/users",
+        json={**NEW_USER, "role": "demo"},
+        headers=admin_headers,
+    )
+    user = create_user("legacy@ecole.fr", Role.etudiant)
+    update = client.put(f"/users/{user.id}", json={"role": "demo"}, headers=admin_headers)
+
+    assert response.status_code == 422
+    assert update.status_code == 422
+
+
 # --- PUT /users/{user_id} ----------------------------------------------------
 
 

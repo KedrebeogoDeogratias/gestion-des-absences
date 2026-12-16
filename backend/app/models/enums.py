@@ -5,6 +5,7 @@ class Role(str, enum.Enum):
     admin = "admin"
     enseignant = "enseignant"
     etudiant = "etudiant"
+    demo = "demo"
 
 
 class AttendanceStatus(str, enum.Enum):

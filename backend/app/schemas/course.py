@@ -19,6 +19,7 @@ class CourseRead(BaseModel):
 
     id: int
     name: str
+    group_name: str | None = None
     teacher: PersonRef
     student_count: int
     session_count: int
@@ -28,6 +29,7 @@ class CourseCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: CourseName
+    group_name: Annotated[str, Field(max_length=120)] | None = None
     teacher_id: int
 
 
@@ -37,4 +39,5 @@ class CourseUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: CourseName | None = None
+    group_name: Annotated[str, Field(max_length=120)] | None = None
     teacher_id: int | None = None

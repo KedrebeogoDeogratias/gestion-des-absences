@@ -1,11 +1,10 @@
 
-from datetime import date
-
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.time import today_in_application_timezone
 from app.models import Attendance, Enrollment, User
 from app.routers.sessions import get_managed_session, staff_only, to_session_reads
 from app.schemas.attendance import (
@@ -21,11 +20,21 @@ router = APIRouter(prefix="/sessions/{session_id}/attendance", tags=["appel"])
 
 # Vérifier que la date de la séance est atteinte
 def check_session_date(session):
-    if session.date > date.today():
+    today = today_in_application_timezone()
+    if session.date > today:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Impossible de faire l'appel avant la date de la séance.",
+            detail="Impossible de faire l'appel avant la date prévue pour cette séance.",
         )
+
+
+def check_session_is_today(session):
+    if session.date < today_in_application_timezone():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Impossible de faire l'appel : la date sélectionnée est déjà passée.",
+        )
+    check_session_date(session)
 
 
 @router.get("", response_model=SessionAttendanceRead)
@@ -38,6 +47,9 @@ def read_attendance(
 
     # Interdire l'accès aux appels des séances futures
     check_session_date(session)
+    # Une séance passée n'est consultable qu'en tant qu'historique déjà enregistré.
+    if session.date < today_in_application_timezone() and not session.attendances:
+        check_session_is_today(session)
 
     enrolled = select(Enrollment.student_id).where(
         Enrollment.course_id == session.course_id
@@ -83,8 +95,8 @@ def save_attendance(
 ) -> AttendanceSaveResult:
     session = get_managed_session(db, session_id, current_user)
 
-    # Interdire l'enregistrement avant la date de la séance
-    check_session_date(session)
+    # Interdire tout nouvel enregistrement en dehors du jour de la séance.
+    check_session_is_today(session)
 
     enrolled_ids = set(
         db.scalars(
@@ -141,8 +153,8 @@ def delete_attendance(
 ) -> Response:
     session = get_managed_session(db, session_id, current_user)
 
-    # Interdire la suppression d'un appel avant la date de la séance
-    check_session_date(session)
+    # Toute modification ou suppression est limitée au jour prévu.
+    check_session_is_today(session)
 
     db.execute(
         delete(Attendance).where(

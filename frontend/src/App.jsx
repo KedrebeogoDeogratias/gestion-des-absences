@@ -1,22 +1,39 @@
 
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Routes, Route, useNavigate, Navigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import gsap from 'gsap'
 import api from './services/api'
+import { clearSession, getStoredUser } from './lib/auth'
+import LogoutDialog from './components/LogoutDialog'
+import { requestLogout } from './lib/logout'
+import './pages/Portal.css'
+import './Mobile.css'
+import './Unified.css'
 
-import Dashboard from './pages/Dashboard'
-import Accounts from './pages/admin/Accounts'
-import Enrollments from './pages/admin/Enrollments'
-import Sessions from './pages/teacher/Sessions'
-import Attendance from './pages/teacher/Attendance'
-import AttendanceHistory from './pages/teacher/AttendanceHistory'
-import StudentDashboard from './pages/student/StudentDashboard' 
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Accounts = lazy(() => import('./pages/admin/Accounts'))
+const Enrollments = lazy(() => import('./pages/admin/Enrollments'))
+const Sessions = lazy(() => import('./pages/teacher/Sessions'))
+const AttendanceSelection = lazy(() => import('./pages/teacher/AttendanceSelection'))
+const Attendance = lazy(() => import('./pages/teacher/Attendance'))
+const AttendanceHistory = lazy(() => import('./pages/teacher/AttendanceHistory'))
+const StudentDashboard = lazy(() => import('./pages/student/StudentDashboard'))
 
 import './App.css'
+
+const demoAccounts = [
+  { role: 'Admin', email: 'admin@demo.fr', badge: 'admin-badge' },
+  { role: 'Enseignant', email: 'prof@demo.fr', badge: 'teacher-badge' },
+  { role: 'Étudiant', email: 'etudiant@demo.fr', badge: 'student-badge' },
+]
+
+const demoPassword = import.meta.env.VITE_DEMO_PASSWORD || ''
 
 // Protection des pages selon le rôle
 function ProtectedRoute({ allowedRoles, children }) {
   const token = localStorage.getItem('access_token')
-  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  const user = getStoredUser()
 
   if (!token || !user) {
     return <Navigate to="/" replace />
@@ -34,9 +51,10 @@ function Unauthorized() {
   const navigate = useNavigate()
 
   function logout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('user')
-    navigate('/')
+    requestLogout(() => {
+      clearSession()
+      navigate('/', { replace: true })
+    })
   }
 
   return (
@@ -51,12 +69,61 @@ function Unauthorized() {
 // Page de connexion
 function LoginPage() {
   const navigate = useNavigate()
+  const pageRef = useRef(null)
+  const visualRef = useRef(null)
 
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    const media = gsap.matchMedia()
+    media.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.from('.login-reveal', {
+        y: 24,
+        opacity: 0,
+        duration: 0.8,
+        stagger: 0.08,
+        ease: 'power3.out',
+      })
+
+      gsap.to('.login-orbit', {
+        rotate: 360,
+        duration: 28,
+        repeat: -1,
+        ease: 'none',
+      })
+
+      gsap.to('.login-glow', {
+        x: 18,
+        y: -12,
+        duration: 5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      })
+
+      const handleMove = event => {
+        const { innerWidth, innerHeight } = window
+        const x = (event.clientX / innerWidth - 0.5) * 12
+        const y = (event.clientY / innerHeight - 0.5) * 12
+        gsap.to(visualRef.current, { x, y, duration: 0.8, ease: 'power2.out' })
+      }
+
+      window.addEventListener('pointermove', handleMove)
+      return () => window.removeEventListener('pointermove', handleMove)
+    }, pageRef)
+
+    const handleUnauthorized = () => navigate('/', { replace: true })
+    window.addEventListener('auth:unauthorized', handleUnauthorized)
+
+    return () => {
+      media.revert()
+      window.removeEventListener('auth:unauthorized', handleUnauthorized)
+    }
+  }, [navigate])
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -95,11 +162,11 @@ function LoginPage() {
   }
 
   return (
-    <div className="app-layout">
+    <div className="app-layout" ref={pageRef}>
       <main className="login-section">
         <div className="login-container">
 
-          <div className="brand">
+          <div className="brand login-reveal">
             <div className="brand-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -107,17 +174,21 @@ function LoginPage() {
                 <path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17" />
               </svg>
             </div>
-            <span>Suivi des absences</span>
+            <span>Présence</span>
           </div>
 
-          <div className="login-heading">
-            <h1>Connexion</h1>
+          <div className="login-heading login-reveal">
+            <span className="login-kicker">Espace sécurisé</span>
+            <h1>Bon retour.</h1>
             <p>
-              Accédez à votre espace avec votre email et votre mot de passe.
+              Retrouvez vos cours, vos séances et les données d’assiduité.
             </p>
           </div>
 
-          <form className="login-form" onSubmit={handleSubmit}>
+          <form
+            className="login-form login-reveal"
+            onSubmit={handleSubmit}
+          >
 
             <div className="form-group">
               <label htmlFor="email">Email</label>
@@ -140,6 +211,7 @@ function LoginPage() {
                   type="button"
                   className="toggle-password"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 >
                   {showPassword ? 'Masquer' : 'Afficher'}
                 </button>
@@ -156,11 +228,19 @@ function LoginPage() {
               />
             </div>
 
-            {message && (
-              <p className="login-message" role="status">
-                {message}
-              </p>
-            )}
+            <AnimatePresence mode="wait">
+              {message && (
+                <motion.p
+                  className="login-message"
+                  role="alert"
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                >
+                  {message}
+                </motion.p>
+              )}
+            </AnimatePresence>
 
             <button
               type="submit"
@@ -172,28 +252,28 @@ function LoginPage() {
 
           </form>
 
-          <section className="demo-section">
+          <section className="demo-section login-reveal">
             <div className="demo-heading">
               <span />
-              <h2>Comptes de démonstration</h2>
+              <h2>Choisir un espace</h2>
               <span />
             </div>
 
             <div className="demo-cards">
-              <div className="demo-card">
-                <span className="role-badge admin-badge">Admin</span>
-                <span>admin@demo.fr</span>
-              </div>
-
-              <div className="demo-card">
-                <span className="role-badge teacher-badge">Enseignant</span>
-                <span>prof@demo.fr</span>
-              </div>
-
-              <div className="demo-card">
-                <span className="role-badge student-badge">Étudiant</span>
-                <span>etudiant@demo.fr</span>
-              </div>
+              {demoAccounts.map(account => (
+                <button
+                  key={account.email}
+                  type="button"
+                  className="demo-card"
+                  onClick={() => {
+                    setEmail(account.email)
+                    setPassword(demoPassword)
+                  }}
+                >
+                  <span className={`role-badge ${account.badge}`}>{account.role}</span>
+                  <span>{account.email}</span>
+                </button>
+              ))}
             </div>
           </section>
 
@@ -201,7 +281,10 @@ function LoginPage() {
       </main>
 
       <aside className="presentation-section">
-        <div className="presentation-container">
+        <div className="login-glow" />
+        <div className="login-orbit login-orbit-one" />
+        <div className="login-orbit login-orbit-two" />
+        <div className="presentation-container" ref={visualRef}>
 
           <div className="presentation-heading">
             <h2>Une application, trois espaces</h2>
@@ -246,8 +329,31 @@ function LoginPage() {
 
 // Routes principales
 function App() {
+  const [logoutRequest, setLogoutRequest] = useState(null)
+
+  useEffect(() => {
+    function handleLogoutRequest(event) {
+      setLogoutRequest(() => event.detail?.onConfirm || null)
+    }
+
+    window.addEventListener('auth:logout-request', handleLogoutRequest)
+    return () => window.removeEventListener('auth:logout-request', handleLogoutRequest)
+  }, [])
+
+  function confirmLogout() {
+    if (logoutRequest) {
+      logoutRequest()
+    } else {
+      clearSession()
+      window.location.assign('/')
+    }
+    setLogoutRequest(null)
+  }
+
   return (
-    <Routes>
+    <>
+    <Suspense fallback={<div className="route-loading" role="status">Chargement de l’espace…</div>}>
+      <Routes>
 
       {/* Connexion */}
       <Route path="/" element={<LoginPage />} />
@@ -291,6 +397,15 @@ function App() {
       />
 
       <Route
+        path="/appel"
+        element={
+          <ProtectedRoute allowedRoles={['admin', 'enseignant']}>
+            <AttendanceSelection />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/appel/:sessionId"
         element={
           <ProtectedRoute allowedRoles={['admin', 'enseignant']}>
@@ -325,7 +440,32 @@ function App() {
   }
 />
 
-    </Routes>
+<Route
+  path="/mes-cours"
+  element={
+    <ProtectedRoute allowedRoles={['etudiant']}>
+      <StudentDashboard />
+    </ProtectedRoute>
+  }
+/>
+
+<Route
+  path="/historique-presence"
+  element={
+    <ProtectedRoute allowedRoles={['etudiant']}>
+      <StudentDashboard />
+    </ProtectedRoute>
+  }
+/>
+
+      </Routes>
+    </Suspense>
+    <LogoutDialog
+      open={Boolean(logoutRequest)}
+      onCancel={() => setLogoutRequest(null)}
+      onConfirm={confirmLogout}
+    />
+    </>
   )
 }
 

@@ -16,6 +16,7 @@ class Course(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
+    group_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # RESTRICT: a teacher who still has courses cannot be deleted (409 in docs/api.md).
     teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
 

@@ -2,7 +2,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import api from '../../services/api'
+import { clearSession, getStoredUser } from '../../lib/auth'
+import { requestLogout } from '../../lib/logout'
+import PortalIcon from '../../components/PortalIcon'
+import SidebarNote from '../../components/SidebarNote'
 import './Teacher.css'
+import '../Portal.css'
 
 const statusLabels = {
   present: 'Présent',
@@ -10,13 +15,21 @@ const statusLabels = {
   retard: 'En retard',
 }
 
+function getLocalDate() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date()).map(part => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
+
 export default function Attendance() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
 
-  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  const user = getStoredUser()
 
   const [session, setSession] = useState(null)
+  const isAttendanceDay = session?.date === getLocalDate()
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -25,9 +38,10 @@ export default function Attendance() {
 
   // Déconnexion
   function handleLogout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('user')
-    navigate('/', { replace: true })
+    requestLogout(() => {
+      clearSession()
+      navigate('/', { replace: true })
+    })
   }
 
   // Charger les données de l'appel
@@ -114,6 +128,8 @@ export default function Attendance() {
 
   // Modifier le statut d'un étudiant
   function changeStatus(studentId, status) {
+    if (!isAttendanceDay) return
+
     setRecords(current =>
       current.map(record =>
         record.student_id === studentId
@@ -127,6 +143,8 @@ export default function Attendance() {
 
   // Tout le monde présent
   function allPresent() {
+    if (!isAttendanceDay) return
+
     setRecords(current =>
       current.map(record => ({
         ...record,
@@ -139,6 +157,8 @@ export default function Attendance() {
 
   // Réinitialiser les statuts
   function resetAttendance() {
+    if (!isAttendanceDay) return
+
     if (!window.confirm("Réinitialiser les statuts de l'appel ?")) {
       return
     }
@@ -155,6 +175,15 @@ export default function Attendance() {
 
   // Enregistrer l'appel dans la base de données
   async function saveAttendance() {
+    if (!isAttendanceDay) {
+      setError(
+        session?.date < getLocalDate()
+          ? 'Impossible de faire l’appel : la date de la séance est déjà passée.'
+          : 'Impossible de faire l’appel avant la date prévue pour cette séance.'
+      )
+      return
+    }
+
     try {
       setSaving(true)
       setError('')
@@ -195,9 +224,21 @@ export default function Attendance() {
         <aside className="teacher-sidebar">
           <div className="teacher-brand">
             <span className="brand-icon">✓</span>
-            <strong>Suivi des absences</strong>
+            <strong>Présence</strong>
           </div>
-          <p>Chargement...</p>
+          <SidebarNote />
+          <div className="teacher-profile">
+            <div className="teacher-avatar">
+              {user?.name ? user.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase() : 'EN'}
+            </div>
+            <div className="teacher-profile-info">
+              <strong>{user?.name || 'Enseignant'}</strong>
+              <small>Enseignant</small>
+            </div>
+            <button className="teacher-logout" onClick={handleLogout} aria-label="Se déconnecter">
+              <PortalIcon name="logout" size={18} />
+            </button>
+          </div>
         </aside>
 
         <main className="teacher-main">
@@ -214,22 +255,45 @@ export default function Attendance() {
         <aside className="teacher-sidebar">
           <div className="teacher-brand">
             <span className="brand-icon">✓</span>
-            <strong>Suivi des absences</strong>
+            <strong>Présence</strong>
           </div>
 
           <button
             className="teacher-nav"
             onClick={() => navigate('/sessions')}
           >
-            ▦ Mes séances
+            <PortalIcon name="sessions" size={18} />
+            <span>Mes séances</span>
+          </button>
+
+          <button
+            className="teacher-nav"
+            onClick={() => navigate('/appel')}
+          >
+            <PortalIcon name="attendance" size={18} />
+            <span>Faire l’appel</span>
           </button>
 
           <button
             className="teacher-nav"
             onClick={() => navigate('/historique-appels')}
           >
-            ◷ Historique des appels
+            <PortalIcon name="history" size={18} />
+            <span>Historique des appels</span>
           </button>
+          <SidebarNote />
+          <div className="teacher-profile">
+            <div className="teacher-avatar">
+              {user?.name ? user.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase() : 'EN'}
+            </div>
+            <div className="teacher-profile-info">
+              <strong>{user?.name || 'Enseignant'}</strong>
+              <small>Enseignant</small>
+            </div>
+            <button className="teacher-logout" onClick={handleLogout} aria-label="Se déconnecter">
+              <PortalIcon name="logout" size={18} />
+            </button>
+          </div>
         </aside>
 
         <main className="teacher-main">
@@ -263,30 +327,38 @@ export default function Attendance() {
 
         <div className="teacher-brand">
           <span className="brand-icon">✓</span>
-          <strong>Suivi des absences</strong>
+          <strong>Présence</strong>
         </div>
 
         <div className="teacher-nav-title">
-          ENSEIGNEMENT
+          ESPACE DE TRAVAIL
         </div>
 
         <button
           className="teacher-nav"
           onClick={() => navigate('/sessions')}
         >
-          ▦ Mes séances
+          <PortalIcon name="sessions" size={18} />
+          <span>Mes séances</span>
         </button>
 
-        <button className="teacher-nav active">
-          ☷ Faire l'appel
+        <button
+          className="teacher-nav active"
+          onClick={() => navigate('/appel')}
+        >
+          <PortalIcon name="attendance" size={18} />
+          <span>Faire l’appel</span>
         </button>
 
         <button
           className="teacher-nav"
           onClick={() => navigate('/historique-appels')}
         >
-          ◷ Historique des appels
+          <PortalIcon name="history" size={18} />
+          <span>Historique des appels</span>
         </button>
+
+        <SidebarNote />
 
         {/* PROFIL ET DÉCONNEXION */}
         <div className="teacher-profile">
@@ -313,7 +385,7 @@ export default function Attendance() {
             title="Se déconnecter"
             aria-label="Se déconnecter"
           >
-            ↪
+            <PortalIcon name="logout" size={18} />
           </button>
 
         </div>
@@ -350,6 +422,7 @@ export default function Attendance() {
             <button
               className="teacher-secondary"
               onClick={resetAttendance}
+              disabled={!isAttendanceDay}
             >
               Réinitialiser
             </button>
@@ -357,6 +430,7 @@ export default function Attendance() {
             <button
               className="teacher-present-all"
               onClick={allPresent}
+              disabled={!isAttendanceDay}
             >
               ✓ Tout le monde présent
             </button>
@@ -373,6 +447,14 @@ export default function Attendance() {
         {success && (
           <div className="teacher-success">
             {success}
+          </div>
+        )}
+
+        {!isAttendanceDay && (
+          <div className="teacher-error" role="alert">
+            {session.date < getLocalDate()
+              ? 'Impossible de faire l’appel : la date de la séance est déjà passée.'
+              : 'Impossible de faire l’appel avant la date prévue pour cette séance.'}
           </div>
         )}
 
@@ -470,6 +552,7 @@ export default function Attendance() {
                         onClick={() =>
                           changeStatus(record.student_id, value)
                         }
+                        disabled={!isAttendanceDay}
                       >
                         {label}
                       </button>
@@ -494,7 +577,7 @@ export default function Attendance() {
             <button
               className="teacher-primary"
               onClick={saveAttendance}
-              disabled={saving}
+              disabled={saving || !isAttendanceDay}
             >
               {saving
                 ? 'Enregistrement...'

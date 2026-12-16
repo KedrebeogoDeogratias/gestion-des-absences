@@ -1,10 +1,22 @@
 import os
+import re
+
+from sqlalchemy.engine import make_url
 
 # By default the tests run on an in-memory SQLite database: no PostgreSQL needed.
 # Set TEST_DATABASE_URL to run them on an empty PostgreSQL database instead (its tables are dropped).
 # This must be set before the app is imported.
-os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite://")
+test_database_url = os.environ.get("TEST_DATABASE_URL")
+if test_database_url:
+    database_name = make_url(test_database_url).database or ""
+    if not re.search(r"(^|[-_])test$", database_name.lower()):
+        raise RuntimeError(
+            "TEST_DATABASE_URL doit pointer vers une base dédiée dont le nom se termine par 'test'; "
+            "les fixtures suppriment et recréent les tables entre les tests."
+        )
+os.environ["DATABASE_URL"] = test_database_url or "sqlite://"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-only-for-pytest-0123456789"
+os.environ["APP_TESTING"] = "true"
 
 import pytest
 from fastapi.testclient import TestClient

@@ -2,7 +2,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../services/api'
+import { clearSession, getStoredUser } from '../../lib/auth'
+import { requestLogout } from '../../lib/logout'
+import SidebarNote from '../../components/SidebarNote'
 import './Enrollments.css'
+import '../Portal.css'
 
 function Icon({ name, size = 19 }) {
   const common = {
@@ -32,7 +36,7 @@ function Icon({ name, size = 19 }) {
 
 export default function Enrollments() {
   const navigate = useNavigate()
-  const currentUser = JSON.parse(localStorage.getItem('user') || '{}')
+  const currentUser = getStoredUser() || {}
   const currentUserRole = currentUser.role
 
   const [courses, setCourses] = useState([])
@@ -219,9 +223,10 @@ export default function Enrollments() {
 
   // Déconnexion
   function logout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('user')
-    navigate('/')
+    requestLogout(() => {
+      clearSession()
+      navigate('/', { replace: true })
+    })
   }
 
   return (
@@ -232,12 +237,12 @@ export default function Enrollments() {
           <div className="enrollments-brand-icon">
             <Icon name="enrollments" />
           </div>
-          <span>Suivi des absences</span>
+          <span>Présence</span>
         </div>
 
         <div className="enrollments-navigation">
           <span className="enrollments-nav-title">
-            Administration
+            ESPACE DE TRAVAIL
           </span>
 
           <button
@@ -258,6 +263,8 @@ export default function Enrollments() {
             <Icon name="enrollments" /> Inscriptions
           </button>
         </div>
+
+        <SidebarNote />
 
         <div className="enrollments-profile">
           <div className="enrollments-profile-avatar">AD</div>

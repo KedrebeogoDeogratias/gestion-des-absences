@@ -34,18 +34,21 @@ def courses_query() -> Select:
 
 def visible_to(query: Select, user: User) -> Select:
     """Keep only the courses the user is linked to (admins see everything)."""
+    if user.role == Role.admin:
+        return query
     if user.role == Role.enseignant:
         return query.where(Course.teacher_id == user.id)
     if user.role == Role.etudiant:
         enrolled = select(Enrollment.course_id).where(Enrollment.student_id == user.id)
         return query.where(Course.id.in_(enrolled))
-    return query
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Rôle non autorisé")
 
 
 def to_course_read(course: Course, student_count: int, session_count: int) -> CourseRead:
     return CourseRead(
         id=course.id,
         name=course.name,
+        group_name=course.group_name,
         teacher=PersonRef.model_validate(course.teacher),
         student_count=student_count,
         session_count=session_count,
@@ -70,7 +73,7 @@ def check_teacher(db: Session, teacher_id: int) -> None:
         )
 
 
-@router.get("", response_model=list[CourseRead])
+@router.get("", response_model=list[CourseRead], response_model_exclude_none=True)
 def list_courses(
     q: str | None = Query(default=None, description="Recherche dans le nom du cours ou de l'enseignant"),
     db: Session = Depends(get_db),
@@ -83,7 +86,7 @@ def list_courses(
     return [to_course_read(*row) for row in db.execute(query)]
 
 
-@router.get("/{course_id}", response_model=CourseRead)
+@router.get("/{course_id}", response_model=CourseRead, response_model_exclude_none=True)
 def get_course(
     course_id: int,
     db: Session = Depends(get_db),
@@ -99,18 +102,19 @@ def get_course(
 @router.post(
     "",
     response_model=CourseRead,
+    response_model_exclude_none=True,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(Role.admin))],
 )
 def create_course(body: CourseCreate, db: Session = Depends(get_db)) -> CourseRead:
     check_teacher(db, body.teacher_id)
-    course = Course(name=body.name, teacher_id=body.teacher_id)
+    course = Course(name=body.name, group_name=body.group_name, teacher_id=body.teacher_id)
     db.add(course)
     db.commit()
     return read_course(db, course.id)
 
 
-@router.put("/{course_id}", response_model=CourseRead, dependencies=[Depends(require_roles(Role.admin))])
+@router.put("/{course_id}", response_model=CourseRead, response_model_exclude_none=True, dependencies=[Depends(require_roles(Role.admin))])
 def update_course(course_id: int, body: CourseUpdate, db: Session = Depends(get_db)) -> CourseRead:
     course = get_course_or_404(db, course_id)
     if body.teacher_id is not None:
@@ -118,6 +122,8 @@ def update_course(course_id: int, body: CourseUpdate, db: Session = Depends(get_
         course.teacher_id = body.teacher_id
     if body.name is not None:
         course.name = body.name
+    if "group_name" in body.model_fields_set:
+        course.group_name = body.group_name
     db.commit()
     db.expire_all()
     return read_course(db, course.id)
