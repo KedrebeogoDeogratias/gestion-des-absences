@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import hash_password
+from app.core.time import today_in_application_timezone
 from app.models import Attendance, AttendanceStatus, Course, CourseSession, Enrollment, Role, User
 
 ACCOUNTS = [
@@ -71,7 +72,7 @@ def demo_status(student_index: int, session_index: int) -> AttendanceStatus:
 
 def seed(db: Session, password: str, today: datetime.date | None = None) -> dict[str, int]:
     """Create the missing demo data and return how many rows of each kind were added."""
-    today = today or datetime.date.today()
+    today = today or today_in_application_timezone()
     created = {"users": 0, "courses": 0, "enrollments": 0, "sessions": 0, "attendances": 0}
 
     hashed_password = None

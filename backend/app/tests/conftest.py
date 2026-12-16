@@ -9,9 +9,9 @@ from sqlalchemy.engine import make_url
 test_database_url = os.environ.get("TEST_DATABASE_URL")
 if test_database_url:
     database_name = make_url(test_database_url).database or ""
-    if not re.search(r"(^|[-_])test($|[-_])", database_name.lower()):
+    if not re.search(r"(^|[-_])test$", database_name.lower()):
         raise RuntimeError(
-            "TEST_DATABASE_URL doit pointer vers une base dédiée dont le nom contient 'test'; "
+            "TEST_DATABASE_URL doit pointer vers une base dédiée dont le nom se termine par 'test'; "
             "les fixtures suppriment et recréent les tables entre les tests."
         )
 os.environ["DATABASE_URL"] = test_database_url or "sqlite://"

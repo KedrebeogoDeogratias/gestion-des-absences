@@ -3,9 +3,10 @@ import datetime
 import pytest
 
 from app.models import Attendance, AttendanceStatus, Course, CourseSession, Enrollment, Role
+from app.core.time import today_in_application_timezone
 from app.tests.conftest import auth_headers
 
-TODAY = datetime.date.today()
+TODAY = today_in_application_timezone()
 YESTERDAY = TODAY - datetime.timedelta(days=1)
 TOMORROW = TODAY + datetime.timedelta(days=1)
 
@@ -144,7 +145,7 @@ def test_get_session_errors(client, people, data):
 
 
 def test_teacher_creates_session_for_own_course(client, people, data):
-    session_date = datetime.date.today() + datetime.timedelta(days=1)
+    session_date = TODAY + datetime.timedelta(days=1)
     response = client.post(
         "/sessions",
         json={
@@ -175,7 +176,7 @@ def test_admin_creates_session_without_end_time(client, people, data):
         "/sessions",
         json={
             "course_id": data["web"].id,
-            "date": (datetime.date.today() + datetime.timedelta(days=1)).isoformat(),
+            "date": (TODAY + datetime.timedelta(days=1)).isoformat(),
             "start_time": "14:30",
         },
         headers=auth_headers(people["admin"]),
@@ -191,7 +192,7 @@ def test_create_session_updates_course_session_count(client, people, data):
         "/sessions",
         json={
             "course_id": data["web"].id,
-            "date": (datetime.date.today() + datetime.timedelta(days=1)).isoformat(),
+            "date": (TODAY + datetime.timedelta(days=1)).isoformat(),
             "start_time": "14:30",
         },
         headers=headers,
@@ -239,7 +240,7 @@ def test_create_session_rejects_a_past_date(client, people, data):
         "/sessions",
         json={
             "course_id": data["devops"].id,
-            "date": (datetime.date.today() - datetime.timedelta(days=1)).isoformat(),
+            "date": (TODAY - datetime.timedelta(days=1)).isoformat(),
             "start_time": "09:00",
         },
         headers=auth_headers(people["sophie"]),

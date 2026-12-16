@@ -3,7 +3,10 @@ import datetime
 import pytest
 
 from app.models import Attendance, AttendanceStatus, Course, CourseSession, Enrollment, Role
+from app.core.time import today_in_application_timezone
 from app.tests.conftest import auth_headers
+
+TODAY = today_in_application_timezone()
 
 
 @pytest.fixture
@@ -26,7 +29,7 @@ def session(db, people):
     db.add(course)
     db.commit()
     course_session = CourseSession(
-        course_id=course.id, date=datetime.date.today(), start_time=datetime.time(9), end_time=datetime.time(12)
+        course_id=course.id, date=TODAY, start_time=datetime.time(9), end_time=datetime.time(12)
     )
     db.add(course_session)
     db.add_all(Enrollment(course_id=course.id, student_id=people[name].id) for name in ("ines", "hugo", "zoe"))
@@ -183,11 +186,11 @@ def test_save_attendance_on_unknown_session(client, people):
     "session_date, message",
     [
         (
-            datetime.date.today() - datetime.timedelta(days=1),
+            TODAY - datetime.timedelta(days=1),
             "Impossible de faire l'appel : la date sélectionnée est déjà passée.",
         ),
         (
-            datetime.date.today() + datetime.timedelta(days=1),
+            TODAY + datetime.timedelta(days=1),
             "Impossible de faire l'appel avant la date prévue pour cette séance.",
         ),
     ],
@@ -206,7 +209,7 @@ def test_attendance_is_restricted_to_the_session_date(
     assert save_response.status_code == 403
     assert save_response.json()["detail"] == message
     assert db.query(Attendance).count() == 0
-    if session_date < datetime.date.today():
+    if session_date < TODAY:
         assert read_response.status_code == 403
         assert delete_response.status_code == 403
     else:
@@ -216,7 +219,7 @@ def test_attendance_is_restricted_to_the_session_date(
 
 
 def test_past_attendance_history_remains_readable(client, db, people, session):
-    session.date = datetime.date.today() - datetime.timedelta(days=1)
+    session.date = TODAY - datetime.timedelta(days=1)
     db.add(Attendance(session_id=session.id, student_id=people["ines"].id, status=AttendanceStatus.present))
     db.commit()
 
