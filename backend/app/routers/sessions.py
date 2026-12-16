@@ -1,4 +1,3 @@
-import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -7,6 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.access import ensure_course_staff, get_course_or_404
 from app.core.deps import require_roles
+from app.core.time import today_in_application_timezone
 from app.db.session import get_db
 from app.models import Attendance, Course, CourseSession, Enrollment, Role, User
 from app.schemas.session import AttendanceCounts, CourseRef, SessionCreate, SessionRead
@@ -87,7 +87,7 @@ def list_sessions(
         query = query.where(Course.teacher_id == current_user.id)
     if course_id is not None:
         query = query.where(CourseSession.course_id == course_id)
-    today = datetime.date.today()
+    today = today_in_application_timezone()
     if period == "upcoming":
         query = query.where(CourseSession.date >= today)
     elif period == "past":
@@ -113,6 +113,11 @@ def create_session(
 ) -> SessionRead:
     course = get_course_or_404(db, body.course_id)
     ensure_course_staff(current_user, course)
+    if body.date < today_in_application_timezone():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Impossible de créer cette séance : la date sélectionnée est déjà passée.",
+        )
     session = CourseSession(
         course_id=course.id,
         date=body.date,

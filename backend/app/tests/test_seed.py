@@ -30,6 +30,7 @@ def test_seed_creates_demo_data(db):
     assert roles.count(Role.admin) == 1
     assert roles.count(Role.enseignant) == 2
     assert roles.count(Role.etudiant) == 6
+    assert roles.count(Role.demo) == 0
 
 
 def test_seed_has_past_sessions_with_attendance_and_upcoming_ones(db):
@@ -81,6 +82,13 @@ def test_demo_accounts_can_use_the_api(db, client):
     report = client.get("/me/absences", headers=student).json()
     assert report["summary"] == {"sessions": 12, "absences": 3, "retards": 3, "presence_rate": 75}
     assert len(report["by_course"]) == 3
+
+
+def test_legacy_demo_account_cannot_log_in(db, client):
+    seed(db, PASSWORD, today=TODAY)
+
+    login = client.post("/login", json={"email": "demo@demo.fr", "password": PASSWORD})
+    assert login.status_code == 401
 
 
 @pytest.mark.parametrize("password", [None, "", "court"])

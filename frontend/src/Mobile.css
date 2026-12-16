@@ -1,0 +1,256 @@
+@media (max-width: 900px) {
+  .student-layout,
+  .teacher-layout,
+  .accounts-layout,
+  .enrollments-layout,
+  .admin-layout {
+    min-height: 100dvh;
+  }
+
+  .student-sidebar,
+  .teacher-sidebar,
+  .accounts-sidebar,
+  .enrollments-sidebar,
+  .admin-sidebar {
+    position: fixed !important;
+    z-index: 1000 !important;
+    top: auto !important;
+    right: 10px !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    left: 10px !important;
+    width: auto !important;
+    height: 70px !important;
+    min-height: 70px !important;
+    margin: 0 !important;
+    padding: 6px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 4px !important;
+    overflow: visible !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-radius: 20px !important;
+    background:
+      linear-gradient(180deg, rgba(32, 44, 72, 0.98), rgba(17, 26, 44, 0.98)) !important;
+    box-shadow: 0 16px 42px rgba(12, 19, 34, 0.30) !important;
+    backdrop-filter: blur(18px);
+  }
+
+  .student-brand,
+  .teacher-brand,
+  .accounts-brand,
+  .enrollments-brand,
+  .sidebar-brand,
+  .sidebar-brand-copy,
+  .sidebar-label,
+  .sidebar-note,
+  .student-nav-title,
+  .teacher-nav-title,
+  .accounts-nav-title,
+  .enrollments-nav-title,
+  .student-profile-info,
+  .teacher-profile-info,
+  .accounts-profile-info,
+  .enrollments-profile-info,
+  .sidebar-user-info,
+  .student-avatar,
+  .teacher-avatar,
+  .accounts-profile-avatar,
+  .enrollments-profile-avatar,
+  .user-avatar {
+    display: none !important;
+  }
+
+  .student-nav,
+  .teacher-nav {
+    width: auto !important;
+    min-width: 0 !important;
+    height: 58px !important;
+    flex: 1 1 0 !important;
+    margin: 0 !important;
+    padding: 5px 3px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    border-radius: 15px !important;
+    font-size: 9px !important;
+    line-height: 1.08 !important;
+    text-align: center !important;
+  }
+
+  .student-nav span,
+  .teacher-nav span {
+    max-width: 78px;
+  }
+
+  .accounts-navigation,
+  .enrollments-navigation {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 4px !important;
+  }
+
+  .accounts-nav-item,
+  .enrollments-nav-item {
+    width: auto !important;
+    min-width: 0 !important;
+    height: 58px !important;
+    flex: 1 1 0 !important;
+    margin: 0 !important;
+    padding: 5px 3px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    border-radius: 15px !important;
+    font-size: 9px !important;
+    line-height: 1.08 !important;
+    text-align: center !important;
+  }
+
+  .sidebar-navigation {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: stretch !important;
+    gap: 4px !important;
+  }
+
+  .sidebar-link {
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 58px !important;
+    height: 58px !important;
+    flex: 1 1 0 !important;
+    margin: 0 !important;
+    padding: 5px 3px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    border-radius: 15px !important;
+  }
+
+  .nav-text,
+  .nav-indicator {
+    display: block !important;
+  }
+
+  .nav-text {
+    flex: none !important;
+    max-width: 72px;
+    font-size: 9px !important;
+    line-height: 1.05 !important;
+  }
+
+  .nav-indicator {
+    display: none !important;
+  }
+
+  .student-profile,
+  .teacher-profile,
+  .accounts-profile,
+  .enrollments-profile,
+  .sidebar-user {
+    width: 58px !important;
+    height: 58px !important;
+    flex: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+
+  .student-logout,
+  .teacher-logout,
+  .accounts-logout,
+  .enrollments-logout,
+  .logout-icon {
+    width: 46px !important;
+    height: 46px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .student-main,
+  .teacher-main,
+  .accounts-main,
+  .enrollments-main,
+  .admin-main {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 18px 14px 104px !important;
+  }
+
+  .student-header,
+  .teacher-header {
+    min-height: 128px !important;
+    margin-bottom: 14px !important;
+    padding: 22px 20px !important;
+  }
+
+  .student-header h1,
+  .teacher-header h1 {
+    max-width: 320px;
+    font-size: 27px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .student-sidebar,
+  .teacher-sidebar,
+  .accounts-sidebar,
+  .enrollments-sidebar,
+  .admin-sidebar {
+    right: 6px !important;
+    bottom: max(6px, env(safe-area-inset-bottom)) !important;
+    left: 6px !important;
+  }
+
+  .student-nav,
+  .teacher-nav,
+  .accounts-nav-item,
+  .enrollments-nav-item,
+  .sidebar-link {
+    font-size: 8px !important;
+  }
+
+  .nav-text {
+    max-width: 64px;
+    font-size: 8px !important;
+  }
+
+  .student-profile,
+  .teacher-profile,
+  .accounts-profile,
+  .enrollments-profile,
+  .sidebar-user {
+    width: 52px !important;
+  }
+
+  .student-logout,
+  .teacher-logout,
+  .accounts-logout,
+  .enrollments-logout,
+  .logout-icon {
+    width: 42px !important;
+  }
+}

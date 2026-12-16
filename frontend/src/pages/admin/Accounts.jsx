@@ -2,7 +2,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../services/api'
+import { clearSession, getStoredUser } from '../../lib/auth'
+import { requestLogout } from '../../lib/logout'
+import SidebarNote from '../../components/SidebarNote'
 import './Accounts.css'
+import '../Portal.css'
 
 const roles = {
   admin: { label: 'Admin', bg: '#F3EEFF', color: '#5B34B5' },
@@ -67,7 +71,7 @@ function Icon({ name, size = 19 }) {
 export default function Accounts() {
   const navigate = useNavigate()
 
-  const currentUser = JSON.parse(localStorage.getItem('user') || '{}')
+  const currentUser = getStoredUser() || {}
 
   const [users, setUsers] = useState([])
   const [filter, setFilter] = useState('all')
@@ -232,9 +236,10 @@ export default function Accounts() {
   }
 
   function logout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('user')
-    navigate('/')
+    requestLogout(() => {
+      clearSession()
+      navigate('/', { replace: true })
+    })
   }
 
   return (
@@ -244,11 +249,11 @@ export default function Accounts() {
           <div className="accounts-brand-icon">
             <Icon name="logo" />
           </div>
-          <span>Suivi des absences</span>
+          <span>Présence</span>
         </div>
 
         <div className="accounts-navigation">
-          <span className="accounts-nav-title">Administration</span>
+          <span className="accounts-nav-title">ESPACE DE TRAVAIL</span>
 
           <button
             className="accounts-nav-item"
@@ -268,6 +273,8 @@ export default function Accounts() {
             <Icon name="enrollments" /> Inscriptions
           </button>
         </div>
+
+        <SidebarNote />
 
         <div className="accounts-profile">
           <div className="accounts-profile-avatar">AD</div>
@@ -354,7 +361,7 @@ export default function Accounts() {
                       </tr>
                     ) : (
                       filteredUsers.map(user => {
-                        const meta = roles[user.role] || roles.etudiant
+                        const meta = roles[user.role] || { label: 'Inactif', bg: '#EDF0F4', color: '#667085' }
 
                         const initials = user.name
                           .split(' ')

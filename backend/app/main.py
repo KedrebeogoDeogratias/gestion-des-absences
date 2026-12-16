@@ -5,12 +5,23 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.db.init_db import create_tables
+from app.db.session import SessionLocal
 from app.routers import absences, attendance, auth, courses, enrollments, health, sessions, users
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     create_tables()
+
+    if not settings.database_url.startswith("sqlite") and settings.seed_password:
+        if len(settings.seed_password) < 6:
+            raise RuntimeError("SEED_PASSWORD doit contenir au moins 6 caractères.")
+
+        from app.seed import seed
+
+        with SessionLocal() as db:
+            seed(db, settings.seed_password)
+
     yield
 
 

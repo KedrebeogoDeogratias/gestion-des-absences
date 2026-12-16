@@ -1,12 +1,21 @@
 
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import api from '../../services/api'
+import { clearSession, getStoredUser } from '../../lib/auth'
+import { requestLogout } from '../../lib/logout'
+import PortalIcon from '../../components/PortalIcon'
+import SidebarNote from '../../components/SidebarNote'
 import './Student.css'
+import '../Portal.css'
 
 export default function StudentDashboard() {
   const navigate = useNavigate()
-  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  const location = useLocation()
+  const user = getStoredUser()
+  const isOverview = location.pathname === '/absences'
+  const isCoursesPage = location.pathname === '/mes-cours'
+  const isHistoryPage = location.pathname === '/historique-presence'
 
   const [data, setData] = useState(null)
   const [attendance, setAttendance] = useState([])
@@ -23,7 +32,7 @@ export default function StudentDashboard() {
 
     async function initialLoad() {
       try {
-        const params = courseId !== 'all'
+        const params = location.pathname === '/historique-presence' && courseId !== 'all'
           ? { course_id: courseId }
           : {}
 
@@ -56,12 +65,17 @@ export default function StudentDashboard() {
     return () => {
       cancelled = true
     }
-  }, [courseId])
+  }, [courseId, location.pathname])
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [location.pathname])
 
   function logout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('user')
-    navigate('/', { replace: true })
+    requestLogout(() => {
+      clearSession()
+      navigate('/', { replace: true })
+    })
   }
 
   function formatDate(date) {
@@ -86,6 +100,16 @@ export default function StudentDashboard() {
     : 'ET'
 
   const courses = data?.by_course || []
+  const pageHeading = isOverview
+    ? `Bonjour ${user?.name || 'Étudiant'} !`
+    : isCoursesPage
+      ? 'Mes cours'
+      : 'Historique de présence'
+  const pageDescription = isOverview
+    ? 'Voici le récapitulatif de votre assiduité.'
+    : isCoursesPage
+      ? 'Retrouvez votre suivi de présence, cours par cours.'
+      : 'Consultez et filtrez vos séances enregistrées.'
 
   // Application des filtres de l'historique
   const filteredAttendance = attendance.filter(record => {
@@ -113,35 +137,39 @@ export default function StudentDashboard() {
       <aside className="student-sidebar">
         <div className="student-brand">
           <span className="student-brand-icon">✓</span>
-          <strong>Suivi des absences</strong>
+          <strong>Présence</strong>
         </div>
 
-        <div className="student-nav-title">ESPACE ÉTUDIANT</div>
+        <div className="student-nav-title">ESPACE DE TRAVAIL</div>
 
         <button
-          className="student-nav active"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className={`student-nav ${isOverview ? 'active' : ''}`}
+          aria-current={isOverview ? 'page' : undefined}
+          onClick={() => navigate('/absences')}
         >
-          ▦ Tableau de bord
+          <PortalIcon name="overview" size={18} />
+          <span>Tableau de bord</span>
         </button>
 
         <button
-          className="student-nav"
-          onClick={() => document.getElementById('student-courses')?.scrollIntoView({
-            behavior: 'smooth',
-          })}
+          className={`student-nav ${isCoursesPage ? 'active' : ''}`}
+          aria-current={isCoursesPage ? 'page' : undefined}
+          onClick={() => navigate('/mes-cours')}
         >
-          ▣ Mes cours
+          <PortalIcon name="courses" size={18} />
+          <span>Mes cours</span>
         </button>
 
         <button
-          className="student-nav"
-          onClick={() => document.getElementById('student-history')?.scrollIntoView({
-            behavior: 'smooth',
-          })}
+          className={`student-nav ${isHistoryPage ? 'active' : ''}`}
+          aria-current={isHistoryPage ? 'page' : undefined}
+          onClick={() => navigate('/historique-presence')}
         >
-          ▤ Historique de présence
+          <PortalIcon name="history" size={18} />
+          <span>Historique de présence</span>
         </button>
+
+        <SidebarNote />
 
         <div className="student-profile">
           <div className="student-avatar">{initials}</div>
@@ -157,7 +185,7 @@ export default function StudentDashboard() {
             title="Se déconnecter"
             aria-label="Se déconnecter"
           >
-            ↪
+            <PortalIcon name="logout" size={18} />
           </button>
         </div>
       </aside>
@@ -165,8 +193,8 @@ export default function StudentDashboard() {
       <main className="student-main">
         <header className="student-header">
           <div>
-            <h1>Bonjour {user?.name || 'Étudiant'} !</h1>
-            <p>Voici le récapitulatif de votre assiduité.</p>
+            <h1>{pageHeading}</h1>
+            <p>{pageDescription}</p>
           </div>
         </header>
 
@@ -176,39 +204,64 @@ export default function StudentDashboard() {
           <div className="student-card">Chargement de vos données...</div>
         ) : data ? (
           <>
-            <section className="student-stats">
-              <article className="student-card student-stat">
-                <span>Taux de présence</span>
-                <strong className="stat-blue">
-                  {data.summary.presence_rate} %
-                </strong>
-                <small>Sur les séances enregistrées</small>
-              </article>
+            {isOverview && (
+              <>
+                <section className="student-stats">
+                  <article className="student-card student-stat">
+                    <span>Taux de présence</span>
+                    <strong className="stat-blue">
+                      {data.summary.presence_rate} %
+                    </strong>
+                    <small>Sur les séances enregistrées</small>
+                  </article>
 
-              <article className="student-card student-stat">
-                <span>Total des absences</span>
-                <strong className="stat-red">
-                  {data.summary.absences}
-                </strong>
-                <small>Absences enregistrées</small>
-              </article>
+                  <article className="student-card student-stat">
+                    <span>Total des absences</span>
+                    <strong className="stat-red">
+                      {data.summary.absences}
+                    </strong>
+                    <small>Absences enregistrées</small>
+                  </article>
 
-              <article className="student-card student-stat">
-                <span>Retards</span>
-                <strong className="stat-orange">
-                  {data.summary.retards}
-                </strong>
-                <small>Retards enregistrés</small>
-              </article>
+                  <article className="student-card student-stat">
+                    <span>Retards</span>
+                    <strong className="stat-orange">
+                      {data.summary.retards}
+                    </strong>
+                    <small>Retards enregistrés</small>
+                  </article>
 
-              <article className="student-card student-stat">
-                <span>Séances enregistrées</span>
-                <strong>{data.summary.sessions}</strong>
-                <small>Présences, absences et retards</small>
-              </article>
-            </section>
+                  <article className="student-card student-stat">
+                    <span>Séances enregistrées</span>
+                    <strong>{data.summary.sessions}</strong>
+                    <small>Présences, absences et retards</small>
+                  </article>
+                </section>
 
-            <section className="student-section" id="student-courses">
+                <section className="student-quick-links" aria-label="Accès rapides">
+                  <button
+                    className="student-quick-link"
+                    onClick={() => navigate('/mes-cours')}
+                  >
+                    <PortalIcon name="courses" size={18} />
+                    <strong>Parcourir mes cours</strong>
+                    <small>Consulter les taux de présence par cours</small>
+                    <b aria-hidden="true">→</b>
+                  </button>
+                  <button
+                    className="student-quick-link"
+                    onClick={() => navigate('/historique-presence')}
+                  >
+                    <PortalIcon name="history" size={18} />
+                    <strong>Voir mon historique</strong>
+                    <small>Filtrer les présences, absences et retards</small>
+                    <b aria-hidden="true">→</b>
+                  </button>
+                </section>
+              </>
+            )}
+
+            {isCoursesPage && <section className="student-section" id="student-courses">
               <div className="student-section-heading">
                 <div>
                   <h2>Mes cours</h2>
@@ -253,9 +306,9 @@ export default function StudentDashboard() {
                   ))}
                 </div>
               )}
-            </section>
+            </section>}
 
-            <section className="student-section" id="student-history">
+            {isHistoryPage && <section className="student-section" id="student-history">
               <div className="student-section-heading">
                 <div>
                   <h2>Historique de présence</h2>
@@ -349,7 +402,7 @@ export default function StudentDashboard() {
                   </div>
                 )}
               </div>
-            </section>
+            </section>}
           </>
         ) : null}
       </main>

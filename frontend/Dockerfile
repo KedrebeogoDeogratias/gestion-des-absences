@@ -7,6 +7,10 @@ FROM node:24-bookworm-slim AS build
 
 WORKDIR /app
 
+# Only seeded demo credentials are used for the login role shortcuts.
+ARG VITE_DEMO_PASSWORD=
+ENV VITE_DEMO_PASSWORD=$VITE_DEMO_PASSWORD
+
 # Copier les manifests séparément pour conserver le cache Docker.
 COPY package.json package-lock.json ./
 RUN npm ci

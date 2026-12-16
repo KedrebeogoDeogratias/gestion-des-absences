@@ -1,0 +1,682 @@
+/* Shared application shell for every role and every route. */
+.student-layout,
+.teacher-layout,
+.accounts-layout,
+.enrollments-layout,
+.admin-layout {
+  min-height: 100vh !important;
+  display: grid !important;
+  grid-template-columns: 258px minmax(0, 1fr) !important;
+  color: #172033;
+  background: #f4f6fb;
+}
+
+.student-sidebar,
+.teacher-sidebar,
+.accounts-sidebar,
+.enrollments-sidebar,
+.admin-sidebar {
+  position: sticky !important;
+  top: 0;
+  z-index: 20;
+  height: 100vh !important;
+  min-height: 680px !important;
+  width: 258px !important;
+  padding: 27px 17px 18px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 38px;
+  background:
+    radial-gradient(circle at 5% 0%, rgba(86, 116, 255, 0.16), transparent 34%),
+    #111a2c !important;
+  border: 0;
+  color: #fff;
+}
+
+.student-brand,
+.teacher-brand,
+.accounts-brand,
+.enrollments-brand,
+.sidebar-brand {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 7px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.student-brand-icon,
+.teacher-sidebar .brand-icon,
+.accounts-brand-icon,
+.enrollments-brand-icon,
+.sidebar-logo {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: linear-gradient(145deg, #5776ff, #3652db);
+  box-shadow: 0 8px 26px rgba(67, 94, 242, 0.35);
+  color: #fff;
+}
+
+.student-brand,
+.teacher-brand,
+.accounts-brand,
+.enrollments-brand {
+  font-family: 'Manrope', 'DM Sans', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.student-nav-title,
+.teacher-nav-title,
+.accounts-nav-title,
+.enrollments-nav-title,
+.sidebar-label {
+  padding: 0 12px 9px;
+  color: #758198;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.student-nav,
+.teacher-nav,
+.accounts-navigation,
+.enrollments-navigation,
+.sidebar-navigation,
+.teacher-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.student-nav,
+.teacher-nav,
+.accounts-nav-item,
+.enrollments-nav-item,
+.sidebar-link {
+  position: relative;
+  width: 100%;
+  min-height: 47px;
+  padding: 0 13px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent !important;
+  color: #9da8bb !important;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    color 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.student-nav:hover,
+.teacher-nav:hover,
+.accounts-nav-item:hover,
+.enrollments-nav-item:hover,
+.sidebar-link:hover {
+  transform: translateX(3px);
+  border-color: rgba(159, 176, 255, 0.14) !important;
+  background: linear-gradient(90deg, rgba(115, 139, 255, 0.16), rgba(255, 255, 255, 0.045)) !important;
+  color: #fff !important;
+}
+
+.student-nav.active,
+.teacher-nav.active,
+.accounts-nav-item.active,
+.enrollments-nav-item.active,
+.sidebar-link.active {
+  border-color: rgba(159, 176, 255, 0.20) !important;
+  background: linear-gradient(100deg, rgba(91, 116, 255, 0.30), rgba(91, 116, 255, 0.10));
+  background: linear-gradient(100deg, rgba(91, 116, 255, 0.30), rgba(91, 116, 255, 0.10)) !important;
+  color: #fff !important;
+  box-shadow: 0 8px 22px rgba(27, 41, 86, 0.16);
+}
+
+.student-profile,
+.teacher-profile,
+.accounts-profile,
+.enrollments-profile,
+.sidebar-user {
+  min-width: 0;
+  margin-top: 0 !important;
+  width: 224px !important;
+  height: 70px !important;
+  min-height: 70px !important;
+  padding: 12px 8px 0 !important;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 0;
+  background: transparent;
+  color: #fff !important;
+}
+
+.sidebar-note,
+.sidebar-note-standard {
+  width: 224px !important;
+  min-height: 224px !important;
+  margin: auto 3px 0 !important;
+  padding: 17px 15px !important;
+  display: block;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 17px !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.025)) !important;
+  color: #fff;
+  box-sizing: border-box;
+}
+
+.sidebar-note-mark,
+.sidebar-note-standard .sidebar-note-mark {
+  width: 27px !important;
+  height: 27px !important;
+  margin-bottom: 12px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 9px !important;
+  background: rgba(157, 176, 255, 0.13) !important;
+  color: #b7c4ff !important;
+  font-size: 15px;
+}
+
+.sidebar-note-standard strong,
+.sidebar-note strong {
+  display: block;
+  color: #fff;
+  font-size: 11px !important;
+}
+
+.sidebar-note-standard p,
+.sidebar-note p {
+  margin: 6px 0 0 !important;
+  color: #8b97ad !important;
+  font-size: 10px !important;
+  line-height: 1.55 !important;
+}
+
+.student-avatar,
+.teacher-avatar,
+.accounts-profile-avatar,
+.enrollments-profile-avatar,
+.user-avatar {
+  width: 37px;
+  height: 37px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: linear-gradient(145deg, #e1d9ff, #af9cff);
+  color: #3d2c75;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.student-profile-info,
+.teacher-profile-info,
+.accounts-profile-info,
+.enrollments-profile-info,
+.sidebar-user-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #fff;
+}
+
+.student-profile-info strong,
+.teacher-profile-info strong,
+.accounts-profile-info strong,
+.enrollments-profile-info strong,
+.sidebar-user-info strong {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.student-profile-info small,
+.teacher-profile-info small,
+.accounts-profile-info span,
+.enrollments-profile-info span,
+.sidebar-user-info span {
+  color: #818da3;
+  font-size: 10px;
+}
+
+.student-logout,
+.teacher-logout,
+.accounts-logout,
+.enrollments-logout,
+.logout-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #95a0b4;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.student-logout:hover,
+.teacher-logout:hover,
+.accounts-logout:hover,
+.enrollments-logout:hover,
+.logout-icon:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.student-main,
+.teacher-main,
+.accounts-main,
+.enrollments-main,
+.admin-main {
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 26px clamp(22px, 3.6vw, 58px) 48px !important;
+  background: #f4f6fb;
+  animation: none;
+}
+
+.accounts-content,
+.enrollments-content {
+  max-width: 1500px;
+  margin: 0 auto;
+}
+
+.student-header,
+.teacher-header,
+.accounts-header,
+.enrollments-header {
+  position: relative !important;
+  min-height: 265px !important;
+  margin-bottom: 23px !important;
+  padding: 35px clamp(24px, 3.4vw, 48px) !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 82% 17%, rgba(117, 145, 255, 0.27), transparent 28%),
+    radial-gradient(ellipse at 100% 100%, rgba(55, 93, 229, 0.28), transparent 44%),
+    linear-gradient(115deg, #151e33 0%, #202e50 57%, #283f81 100%);
+  box-shadow: 0 18px 48px rgba(24, 37, 73, 0.11);
+  color: #fff;
+}
+
+.student-header::before,
+.teacher-header::before,
+.accounts-header::before,
+.enrollments-header::before {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 36px 36px;
+  content: '';
+  mask-image: linear-gradient(90deg, transparent 25%, #000 100%);
+  pointer-events: none;
+}
+
+.student-header > *,
+.teacher-header > *,
+.accounts-header > *,
+.enrollments-header > * {
+  position: relative;
+  z-index: 2;
+}
+
+.student-header h1,
+.teacher-header h1,
+.accounts-header h1,
+.enrollments-header h1 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-family: 'Manrope', 'DM Sans', sans-serif;
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.08;
+}
+
+.student-header p,
+.teacher-header p,
+.accounts-header p,
+.enrollments-header p {
+  max-width: 460px;
+  margin: 0;
+  color: rgba(235, 239, 251, 0.66) !important;
+  font-size: 13px !important;
+  line-height: 1.7;
+}
+
+.student-card,
+.teacher-card,
+.accounts-table-card,
+.accounts-create-card,
+.enrollments-course-card,
+.enrollments-list-card,
+.enrollments-add-card,
+.history-summary {
+  border: 1px solid #e8ebf2;
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(32, 45, 75, 0.025);
+}
+
+.student-stats,
+.teacher-count-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.student-stat,
+.teacher-count-grid .teacher-card {
+  min-height: 145px;
+  padding: 17px;
+  border: 1px solid #e8ebf2;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.student-stat strong,
+.teacher-count-grid strong,
+.history-summary strong {
+  color: #172033;
+  font-family: 'Manrope', 'DM Sans', sans-serif;
+  font-size: 27px;
+  letter-spacing: -0.045em;
+}
+
+.student-course-grid,
+.teacher-session-list,
+.accounts-columns,
+.enrollments-columns {
+  gap: 15px;
+}
+
+.accounts-table-card,
+.enrollments-columns,
+.student-table-card,
+.history-table-wrapper,
+.teacher-attendance-list {
+  border-radius: 17px;
+}
+
+.accounts-table thead,
+.history-table th,
+.student-table th {
+  background: #fafbfe;
+  color: #7d8798;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.accounts-table tbody tr,
+.history-table tbody tr,
+.student-table tbody tr {
+  transition: background 150ms ease;
+}
+
+.accounts-table tbody tr:hover,
+.history-table tbody tr:hover,
+.student-table tbody tr:hover {
+  background: #fafbfe;
+}
+
+.teacher-primary,
+.accounts-create-button,
+.student-reset-filters {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+@media (max-width: 1180px) {
+  .student-layout,
+  .teacher-layout,
+  .accounts-layout,
+  .enrollments-layout,
+  .admin-layout {
+    grid-template-columns: 228px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .student-layout,
+  .teacher-layout,
+  .accounts-layout,
+  .enrollments-layout,
+  .admin-layout {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+
+  .student-sidebar,
+  .teacher-sidebar,
+  .accounts-sidebar,
+  .enrollments-sidebar,
+  .admin-sidebar {
+    align-items: center;
+  }
+
+  .student-brand,
+  .teacher-brand,
+  .accounts-brand,
+  .enrollments-brand,
+  .sidebar-brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .student-profile-info,
+  .teacher-profile-info,
+  .accounts-profile-info,
+  .enrollments-profile-info,
+  .sidebar-user-info,
+  .student-nav-title,
+  .teacher-nav-title,
+  .accounts-nav-title,
+  .enrollments-nav-title,
+  .sidebar-label {
+    display: none;
+  }
+
+  .student-nav,
+  .teacher-nav,
+  .accounts-nav-item,
+  .enrollments-nav-item,
+  .sidebar-link {
+    width: 48px;
+    min-height: 48px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .student-nav span,
+  .teacher-nav span,
+  .accounts-nav-item,
+  .enrollments-nav-item {
+    font-size: 0;
+  }
+
+  .accounts-navigation,
+  .enrollments-navigation,
+  .sidebar-navigation {
+    width: 100%;
+    align-items: center;
+  }
+
+  .student-profile,
+  .teacher-profile,
+  .accounts-profile,
+  .enrollments-profile,
+  .sidebar-user {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .student-main,
+  .teacher-main,
+  .accounts-main,
+  .enrollments-main,
+  .admin-main {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .student-stats,
+  .teacher-count-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .student-layout,
+  .teacher-layout,
+  .accounts-layout,
+  .enrollments-layout,
+  .admin-layout {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .student-sidebar,
+  .teacher-sidebar,
+  .accounts-sidebar,
+  .enrollments-sidebar,
+  .admin-sidebar {
+    position: fixed !important;
+    z-index: 1000 !important;
+    top: auto !important;
+    right: 10px !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    left: 10px !important;
+    width: auto !important;
+    height: 70px !important;
+    min-height: 70px !important;
+    padding: 6px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 4px !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-radius: 20px !important;
+  }
+
+  .student-brand,
+  .teacher-brand,
+  .accounts-brand,
+  .enrollments-brand,
+  .sidebar-brand,
+  .student-nav-title,
+  .teacher-nav-title,
+  .accounts-nav-title,
+  .enrollments-nav-title,
+  .sidebar-label {
+    display: none;
+  }
+
+  .student-nav,
+  .teacher-nav,
+  .accounts-nav-item,
+  .enrollments-nav-item,
+  .sidebar-link {
+    height: 58px;
+    min-height: 58px;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    border-radius: 15px;
+  }
+
+  .student-nav span,
+  .teacher-nav span,
+  .accounts-nav-item,
+  .enrollments-nav-item {
+    font-size: 8px;
+  }
+
+  .student-profile,
+  .teacher-profile,
+  .accounts-profile,
+  .enrollments-profile,
+  .sidebar-user {
+    width: 58px;
+    height: 58px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .student-profile-info,
+  .teacher-profile-info,
+  .accounts-profile-info,
+  .enrollments-profile-info,
+  .sidebar-user-info,
+  .student-avatar,
+  .teacher-avatar,
+  .accounts-profile-avatar,
+  .enrollments-profile-avatar,
+  .user-avatar {
+    display: none;
+  }
+
+  .student-main,
+  .teacher-main,
+  .accounts-main,
+  .enrollments-main,
+  .admin-main {
+    padding: 15px 14px 104px;
+  }
+
+  .student-header,
+  .teacher-header,
+  .accounts-header,
+  .enrollments-header {
+    min-height: 150px;
+    padding: 24px 20px;
+    border-radius: 19px;
+  }
+
+  .student-header h1,
+  .teacher-header h1,
+  .accounts-header h1,
+  .enrollments-header h1 {
+    font-size: 27px;
+  }
+
+  .student-stats,
+  .teacher-count-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

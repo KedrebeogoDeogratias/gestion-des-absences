@@ -43,6 +43,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_DEMO_PASSWORD: ${SEED_PASSWORD:?Variable obligatoire}
     ports:
       - "5173:8080"
     depends_on:

@@ -29,6 +29,14 @@ Le script ne crée que ce qui manque, on peut donc le relancer sans risque.
 Un compte dont l'email existe déjà est gardé tel quel, avec son mot de passe actuel.
 Un cours ne reçoit ses séances de démo que s'il n'a encore aucune séance.
 
+## Dates des séances et appels
+
+`POST /sessions` refuse les dates antérieures à aujourd'hui. La consultation et
+l'enregistrement de l'appel sont refusés avant la date prévue; un nouvel
+enregistrement (`PUT /sessions/{id}/attendance`) est également refusé après
+cette date. Les appels passés restent consultables et supprimables depuis
+l'historique.
+
 ## Tests
 
 ```bash

@@ -2,11 +2,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../services/api'
+import { clearSession, getStoredUser } from '../../lib/auth'
+import { requestLogout } from '../../lib/logout'
+import PortalIcon from '../../components/PortalIcon'
+import SidebarNote from '../../components/SidebarNote'
 import './Teacher.css'
+import '../Portal.css'
+
+function getLocalDate() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date()).map(part => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
 
 export default function Sessions() {
   const navigate = useNavigate()
-  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  const user = getStoredUser()
 
   const [sessions, setSessions] = useState([])
   const [courses, setCourses] = useState([])
@@ -24,19 +36,15 @@ export default function Sessions() {
 
   // Déconnexion
   function handleLogout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('user')
-    navigate('/', { replace: true })
+    requestLogout(() => {
+      clearSession()
+      navigate('/', { replace: true })
+    })
   }
 
   // Vérifier si la date de la séance est atteinte
   function canTakeAttendance(session) {
-    const today = new Date()
-    const sessionDate = new Date(`${session.date}T00:00:00`)
-
-    today.setHours(0, 0, 0, 0)
-
-    return sessionDate <= today
+    return session.date === getLocalDate()
   }
 
   // Récupérer les séances et les cours sans modifier directement le state
@@ -111,25 +119,15 @@ export default function Sessions() {
     }
   }
 
-  // Faire l'appel depuis le menu
-  function openAvailableAttendance() {
-    const availableSession = sessions
-      .filter(canTakeAttendance)
-      .sort((a, b) => a.date.localeCompare(b.date))[0]
-
-    if (availableSession) {
-      navigate(`/appel/${availableSession.id}`)
-    } else {
-      setError(
-        "Aucune séance n'est encore disponible pour faire l'appel."
-      )
-    }
-  }
-
   // Créer une séance
   async function createSession(e) {
     e.preventDefault()
     setError('')
+
+    if (form.date < getLocalDate()) {
+      setError('Impossible de créer cette séance : la date sélectionnée est déjà passée.')
+      return
+    }
 
     try {
       await api.post('/sessions', {
@@ -191,33 +189,38 @@ export default function Sessions() {
 
         <div className="teacher-brand">
           <span className="brand-icon">✓</span>
-          <strong>Suivi des absences</strong>
+          <strong>Présence</strong>
         </div>
 
         <div className="teacher-nav-title">
-          ENSEIGNEMENT
+          ESPACE DE TRAVAIL
         </div>
 
         <button
           className="teacher-nav active"
           onClick={() => navigate('/sessions')}
         >
-          ▦ Mes séances
+          <PortalIcon name="sessions" size={18} />
+          <span>Mes séances</span>
         </button>
 
         <button
           className="teacher-nav"
-          onClick={openAvailableAttendance}
+          onClick={() => navigate('/appel')}
         >
-          ☷ Faire l'appel
+          <PortalIcon name="attendance" size={18} />
+          <span>Faire l’appel</span>
         </button>
 
         <button
           className="teacher-nav"
           onClick={() => navigate('/historique-appels')}
         >
-          ◷ Historique des appels
+          <PortalIcon name="history" size={18} />
+          <span>Historique des appels</span>
         </button>
+
+        <SidebarNote />
 
         {/* PROFIL ET DÉCONNEXION */}
         <div className="teacher-profile">
@@ -244,7 +247,7 @@ export default function Sessions() {
             title="Se déconnecter"
             aria-label="Se déconnecter"
           >
-            ↪
+            <PortalIcon name="logout" size={18} />
           </button>
 
         </div>
@@ -309,10 +312,17 @@ export default function Sessions() {
                 <input
                   required
                   type="date"
+                  min={getLocalDate()}
                   value={form.date}
-                  onChange={e =>
-                    setForm({ ...form, date: e.target.value })
-                  }
+                  onChange={e => {
+                    const date = e.target.value
+                    setForm({ ...form, date })
+                    setError(
+                      date < getLocalDate()
+                        ? 'Impossible de créer cette séance : la date sélectionnée est déjà passée.'
+                        : ''
+                    )
+                  }}
                 />
               </label>
 
@@ -449,7 +459,9 @@ export default function Sessions() {
                         ? 'Appel enregistré'
                         : attendanceAvailable
                           ? 'Appel à faire'
-                          : 'Séance future · Appel indisponible'}
+                          : session.date < getLocalDate()
+                            ? 'Séance passée · Appel indisponible'
+                            : 'Séance future · Appel indisponible'}
                     </small>
 
                   </div>

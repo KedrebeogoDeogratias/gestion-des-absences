@@ -161,7 +161,7 @@
   font-weight: 600;
 }
 
-.teacher-form input, .teacher-form select, .teacher-filters select {
+.teacher-form input, .teacher-form select, .teacher-filters select, .teacher-filters input {
   height: 44px;
   border: 1px solid #D5DAE5;
   border-radius: 10px;
@@ -180,6 +180,30 @@
   display: flex;
   gap: 12px;
   margin-bottom: 28px;
+}
+
+.history-filters {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 0 0 20px;
+}
+
+.history-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.history-filters input,
+.history-filters select {
+  min-width: 150px;
+}
+
+.history-filter-note {
+  color: #667085;
+  font-size: 12px;
 }
 
 .teacher-section-title {

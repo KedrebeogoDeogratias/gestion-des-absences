@@ -50,6 +50,12 @@ def test_list_courses_needs_a_token(client):
     assert client.get("/courses").status_code == 401
 
 
+def test_legacy_demo_role_cannot_list_courses(client, create_user):
+    user = create_user("legacy-demo@demo.fr", Role.demo)
+
+    assert client.get("/courses", headers=auth_headers(user)).status_code == 403
+
+
 def test_admin_sees_every_course_with_counts(client, people, courses):
     response = client.get("/courses", headers=auth_headers(people["admin"]))
 
@@ -135,6 +141,25 @@ def test_create_course(client, people):
         "student_count": 0,
         "session_count": 0,
     }
+
+
+def test_course_group_can_be_created_updated_and_cleared(client, db, people):
+    headers = auth_headers(people["admin"])
+    created = client.post(
+        "/courses",
+        json={"name": "DevOps", "group_name": "M1-A", "teacher_id": people["sophie"].id},
+        headers=headers,
+    )
+
+    assert created.status_code == 201
+    course_id = created.json()["id"]
+    assert created.json()["group_name"] == "M1-A"
+    assert client.put(f"/courses/{course_id}", json={"group_name": "M1-B"}, headers=headers).json()["group_name"] == "M1-B"
+    db.expire_all()
+    assert db.get(Course, course_id).group_name == "M1-B"
+    cleared = client.put(f"/courses/{course_id}", json={"group_name": None}, headers=headers)
+    assert cleared.status_code == 200
+    assert "group_name" not in cleared.json()
 
 
 @pytest.mark.parametrize("role", ["sophie", "ines"])

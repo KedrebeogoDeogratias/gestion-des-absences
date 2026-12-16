@@ -144,9 +144,15 @@ def test_get_session_errors(client, people, data):
 
 
 def test_teacher_creates_session_for_own_course(client, people, data):
+    session_date = datetime.date.today() + datetime.timedelta(days=1)
     response = client.post(
         "/sessions",
-        json={"course_id": data["devops"].id, "date": "2026-11-26", "start_time": "09:00", "end_time": "12:00"},
+        json={
+            "course_id": data["devops"].id,
+            "date": session_date.isoformat(),
+            "start_time": "09:00",
+            "end_time": "12:00",
+        },
         headers=auth_headers(people["sophie"]),
     )
 
@@ -155,7 +161,7 @@ def test_teacher_creates_session_for_own_course(client, people, data):
     assert body == {
         "id": body["id"],
         "course": {"id": data["devops"].id, "name": "DevOps"},
-        "date": "2026-11-26",
+        "date": session_date.isoformat(),
         "start_time": "09:00",
         "end_time": "12:00",
         "student_count": 2,
@@ -167,7 +173,11 @@ def test_teacher_creates_session_for_own_course(client, people, data):
 def test_admin_creates_session_without_end_time(client, people, data):
     response = client.post(
         "/sessions",
-        json={"course_id": data["web"].id, "date": "2026-11-26", "start_time": "14:30"},
+        json={
+            "course_id": data["web"].id,
+            "date": (datetime.date.today() + datetime.timedelta(days=1)).isoformat(),
+            "start_time": "14:30",
+        },
         headers=auth_headers(people["admin"]),
     )
 
@@ -177,7 +187,15 @@ def test_admin_creates_session_without_end_time(client, people, data):
 
 def test_create_session_updates_course_session_count(client, people, data):
     headers = auth_headers(people["admin"])
-    client.post("/sessions", json={"course_id": data["web"].id, "date": "2026-11-26", "start_time": "14:30"}, headers=headers)
+    client.post(
+        "/sessions",
+        json={
+            "course_id": data["web"].id,
+            "date": (datetime.date.today() + datetime.timedelta(days=1)).isoformat(),
+            "start_time": "14:30",
+        },
+        headers=headers,
+    )
 
     course = client.get(f"/courses/{data['web'].id}", headers=headers).json()
 
@@ -199,6 +217,38 @@ def test_create_session_for_unknown_course(client, people):
     )
 
     assert response.status_code == 404
+
+
+def test_teacher_cannot_create_a_session_in_the_past(client, people, data):
+    response = client.post(
+        "/sessions",
+        json={
+            "course_id": data["devops"].id,
+            "date": YESTERDAY.isoformat(),
+            "start_time": "09:00",
+        },
+        headers=auth_headers(people["sophie"]),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Impossible de créer cette séance : la date sélectionnée est déjà passée."
+
+
+def test_create_session_rejects_a_past_date(client, people, data):
+    response = client.post(
+        "/sessions",
+        json={
+            "course_id": data["devops"].id,
+            "date": (datetime.date.today() - datetime.timedelta(days=1)).isoformat(),
+            "start_time": "09:00",
+        },
+        headers=auth_headers(people["sophie"]),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "Impossible de créer cette séance : la date sélectionnée est déjà passée."
+    )
 
 
 @pytest.mark.parametrize(
