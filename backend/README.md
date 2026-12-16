@@ -45,9 +45,10 @@ pytest
 ```
 
 Les tests utilisent une base SQLite en mémoire : PostgreSQL n'est pas nécessaire pour les lancer.
+Le mode `APP_TESTING` est activé avant l'import de l'application : le lifespan crée les tables, mais ne lance jamais le seed automatique. Les appels à `seed()` faits explicitement par les tests restent testés normalement.
 
 Pour les lancer sur PostgreSQL, donner l'adresse d'une base de test vide dans `TEST_DATABASE_URL`.
-Attention : les tests suppriment toutes les tables de cette base, n'utilisez jamais la base de développement.
+Le nom de la base doit contenir `test`; les fixtures suppriment puis recréent les tables entre les tests. N'utilisez jamais une base de développement ou de production.
 
 ```bash
 TEST_DATABASE_URL=postgresql+psycopg://absences:absences@localhost:15432/absences_test pytest

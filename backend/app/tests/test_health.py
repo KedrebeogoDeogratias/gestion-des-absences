@@ -1,3 +1,9 @@
+import asyncio
+from contextlib import contextmanager
+
+import pytest
+
+import app.main as main_module
 from app.db.session import get_db
 from app.main import app
 
@@ -32,3 +38,45 @@ def test_cors_allows_frontend_origin(client):
     )
 
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_pytest_enables_application_test_mode():
+    assert main_module.settings.app_testing is True
+
+
+def test_testing_lifespan_skips_postgresql_seed(monkeypatch):
+    monkeypatch.setattr(main_module.settings, "app_testing", True)
+    monkeypatch.setattr(main_module.settings, "database_url", "postgresql+psycopg://test")
+    monkeypatch.setattr(main_module, "create_tables", lambda: None)
+    monkeypatch.setattr(main_module, "SessionLocal", lambda: pytest.fail("SessionLocal ne doit pas être appelée"))
+
+    async def run_lifespan():
+        async with main_module.lifespan(app):
+            pass
+
+    asyncio.run(run_lifespan())
+
+
+def test_production_lifespan_keeps_postgresql_seed(monkeypatch):
+    from app import seed as seed_module
+
+    calls = []
+
+    @contextmanager
+    def fake_session():
+        yield object()
+
+    monkeypatch.setattr(main_module.settings, "app_testing", False)
+    monkeypatch.setattr(main_module.settings, "database_url", "postgresql+psycopg://production")
+    monkeypatch.setattr(main_module.settings, "seed_password", "test-password")
+    monkeypatch.setattr(main_module, "create_tables", lambda: None)
+    monkeypatch.setattr(main_module, "SessionLocal", fake_session)
+    monkeypatch.setattr(seed_module, "seed", lambda db, password: calls.append((db, password)))
+
+    async def run_lifespan():
+        async with main_module.lifespan(app):
+            pass
+
+    asyncio.run(run_lifespan())
+    assert len(calls) == 1
+    assert calls[0][1] == "test-password"

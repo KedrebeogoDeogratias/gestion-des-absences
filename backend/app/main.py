@@ -13,7 +13,7 @@ from app.routers import absences, attendance, auth, courses, enrollments, health
 async def lifespan(_app: FastAPI):
     create_tables()
 
-    if not settings.database_url.startswith("sqlite") and settings.seed_password:
+    if not settings.app_testing and not settings.database_url.startswith("sqlite") and settings.seed_password:
         if len(settings.seed_password) < 6:
             raise RuntimeError("SEED_PASSWORD doit contenir au moins 6 caractères.")
 
