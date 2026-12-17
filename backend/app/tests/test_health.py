@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import pytest
 
 import app.main as main_module
+from app.core.config import APP_VERSION
 from app.db.session import get_db
 from app.main import app
 
@@ -12,7 +13,7 @@ def test_health_returns_ok(client):
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "version": APP_VERSION}
 
 
 def test_health_returns_service_unavailable_when_database_fails(client, monkeypatch):

@@ -1,5 +1,8 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Version de l'application, exposée par la route /health.
+APP_VERSION = "1.1.0"
+
 
 class Settings(BaseSettings):
     """Application settings, read from environment variables or a .env file."""
