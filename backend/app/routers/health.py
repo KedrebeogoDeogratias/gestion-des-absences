@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.config import APP_VERSION
 from app.db.session import get_db
 from app.schemas.health import HealthResponse
 
@@ -19,4 +20,4 @@ def health(db: Session = Depends(get_db)) -> HealthResponse:
             detail="Base de données indisponible",
         ) from exc
 
-    return HealthResponse(status="ok")
+    return HealthResponse(status="ok", version=APP_VERSION)
